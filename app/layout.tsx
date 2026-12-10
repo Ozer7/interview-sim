@@ -30,7 +30,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 <span className="brand-mark" aria-hidden>IS</span>
                 <span>Interview Simulator</span>
               </Link>
-              <NavLinks signedIn={!!profile} staff={!!profile && isStaff(profile)} email={profile?.email ?? null} name={profile?.name ?? null} />
+              <NavLinks signedIn={!!profile} staff={!!profile && isStaff(profile)} email={profile?.email ?? null} name={profile?.name ?? null} noticePending={!!profile && !profile.notice_accepted_at} />
             </div>
           </header>
           {children}

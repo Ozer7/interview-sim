@@ -9,7 +9,10 @@ let ai: GoogleGenAI | null = null;
 const client = () => (ai ??= new GoogleGenAI({ apiKey: env.geminiKey() }));
 
 // If the configured model is retired, fall back rather than break the interview.
-const FALLBACK_MODELS = ["gemini-flash-latest", "gemini-2.5-flash"];
+// Google retires models often; the first one available to this key is used.
+const FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.6-flash", "gemini-flash-latest"];
+// Remembers which model worked, so later calls skip the ones that don't.
+let workingModel: string | null = null;
 
 export class AiError extends Error {}
 
@@ -58,7 +61,9 @@ async function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
  */
 export async function callGemini(o: CallOpts): Promise<string> {
   const started = Date.now();
-  const models = [env.geminiModel(), ...FALLBACK_MODELS.filter((m) => m !== env.geminiModel())];
+  const configured = process.env.GEMINI_MODEL || null;
+  const models = [...new Set([workingModel, configured, ...FALLBACK_MODELS].filter((m): m is string => !!m))];
+  const attempts: string[] = [];
   let response: GenerateContentResponse | undefined;
   let usedModel = models[0];
   let lastErr: unknown;
@@ -81,17 +86,19 @@ export async function callGemini(o: CallOpts): Promise<string> {
         o.timeoutMs ?? 30_000,
       );
       lastErr = undefined;
+      workingModel = usedModel;
       break;
     } catch (e) {
       lastErr = e;
       const msg = String((e as Error)?.message ?? e);
+      attempts.push(`${usedModel}${useThinkingConfig ? " (low thinking)" : ""}: ${msg.slice(0, 300)}`);
       if (useThinkingConfig && /thinking/i.test(msg) && /400|invalid/i.test(msg)) {
         // Older model without thinking levels: same model again, no thinking config.
         useThinkingConfig = false;
         i--;
         continue;
       }
-      if (/404|not found|is not supported|no longer available/i.test(msg)) continue; // try next model
+      if (/404|not found|is not supported|no longer available|NOT_FOUND/i.test(msg)) continue; // try next model
       break;
     }
   }
@@ -99,7 +106,7 @@ export async function callGemini(o: CallOpts): Promise<string> {
   const text = response?.text ?? "";
   const { input, output, cost } = estimateCost(response);
   const errMsg = lastErr
-    ? String((lastErr as Error)?.message ?? lastErr).slice(0, 2000)
+    ? attempts.join("\n").slice(0, 3000)
     : !text
       ? "Empty response from the AI service."
       : null;

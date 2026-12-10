@@ -24,7 +24,7 @@ Practice a behavioral interview by voice, then get specific feedback. Built for 
 |---|---|---|
 | App | Next.js 16 (App Router, TypeScript) on Vercel | Pages and the JSON API live in one project |
 | Sign-in, database, audio storage | Supabase (Google OAuth, Postgres, private bucket) | Free tier; RLS keeps the tables closed |
-| AI | Google Gemini (`gemini-flash-latest` by default) | Question planning, follow-ups, verbatim transcription, report |
+| AI | Google Gemini (`gemini-3.5-flash-lite` by default, falls back to newer Flash models) | Question planning, follow-ups, verbatim transcription, report |
 | Voice out | Browser speech synthesis | The interviewer starts speaking right away (spec I4) |
 | Live transcript | Browser speech recognition | Shown live; the saved transcript comes from Gemini |
 

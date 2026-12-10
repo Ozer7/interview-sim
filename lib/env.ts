@@ -12,7 +12,7 @@ export const env = {
   supabaseAnonKey: () => need("SUPABASE_ANON_KEY"),
   supabaseServiceKey: () => need("SUPABASE_SERVICE_ROLE_KEY"),
   geminiKey: () => need("GEMINI_API_KEY"),
-  geminiModel: () => process.env.GEMINI_MODEL || "gemini-flash-latest",
+  geminiModel: () => process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
   price: {
     input: Number(process.env.PRICE_INPUT_PER_M || 0.3),
     audio: Number(process.env.PRICE_AUDIO_PER_M || 1.0),

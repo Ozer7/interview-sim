@@ -39,6 +39,7 @@ export default function Help() {
 
       <div className="row" style={{ margin: "1.25rem 0 2.5rem" }}>
         <Link className="btn primary" href="/setup">Start a practice interview</Link>
+        <Link className="btn" href="/example">See an example report</Link>
       </div>
 
       <div className="grid-2" style={{ gap: "1rem" }}>

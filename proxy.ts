@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
 // Pages anyone may open while signed out. Everything else needs a session (spec A1).
-const PUBLIC_PAGES = new Set(["/", "/signin", "/help"]);
+const PUBLIC_PAGES = new Set(["/", "/signin", "/help", "/example"]);
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });

@@ -85,6 +85,8 @@ export default function InterviewDetail(props: {
   report: Report | null;
   rating: { score: number; comment: string | null } | null;
   isOwner: boolean;
+  /** The public example on /example: no saving, rating or deleting. */
+  demo?: boolean;
   fresh?: boolean;
   backHref: string;
   backLabel: string;
@@ -345,7 +347,7 @@ export default function InterviewDetail(props: {
       {turns.length > 0 && (
         <div className="card no-print">
           <h2>Full transcript</h2>
-          <p className="muted small">Each question, your answer word for word, and the recording.</p>
+          <p className="muted small">{props.demo ? "Each question and the answer, word for word." : "Each question, your answer word for word, and the recording."}</p>
           {turns.map((t, i) => {
             const text = (t.answer_transcript ?? t.live_transcript ?? "").trim();
             const ra = reportByTurn.get(t.id);
@@ -360,7 +362,7 @@ export default function InterviewDetail(props: {
                 <div className="a">You: {text || <span className="muted">(nothing transcribed)</span>}</div>
                 {t.audio_url ? (
                   <audio controls preload="none" src={t.audio_url} aria-label={`Recording of answer ${i + 1}`} />
-                ) : (
+                ) : props.demo ? null : (
                   <div className="tiny muted" style={{ marginTop: "0.3rem" }}>No recording saved for this answer.</div>
                 )}
               </div>

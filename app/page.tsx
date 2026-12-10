@@ -18,10 +18,10 @@ export default async function Landing() {
             <Link className="btn primary big" href={cta}>
               {profile ? "Start a practice interview" : "Sign in with Google to start"}
             </Link>
-            <Link className="btn big" href="/help">How it works</Link>
+            <Link className="btn big" href="/example">See an example report</Link>
           </div>
           <p className="small muted" style={{ marginTop: "0.9rem" }}>
-            Free · 3 interviews a day · Chrome, Edge or Safari on a laptop or desktop
+            Free · 3 interviews a day · Chrome, Edge or Safari on a laptop or desktop · <Link href="/help">How it works</Link>
           </p>
         </div>
 
@@ -46,6 +46,7 @@ export default async function Landing() {
               <div className="measure"><div className="k">Rambling</div><div className="v">No</div><div className="ok">OK</div></div>
               <div className="measure flag"><div className="k">Time to start</div><div className="v">12 s</div><div className="why">Over 10 s</div></div>
             </div>
+            <Link href="/example" className="small" style={{ fontWeight: 600 }}>See the full example report →</Link>
           </div>
         </div>
       </section>

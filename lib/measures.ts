@@ -77,3 +77,21 @@ export function formatDuration(totalSec: number) {
   const m = Math.floor(s / 60);
   return m ? `${m} min ${String(s % 60).padStart(2, "0")} s` : `${s} s`;
 }
+
+/**
+ * Split a transcript into plain text and filler-word pieces so the report can highlight them.
+ * Uses the same patterns as countFillers. "like" is left alone: telling filler from verb needs judgment.
+ */
+export function splitFillers(transcript: string): { text: string; filler: boolean }[] {
+  const all = new RegExp(FILLER_PATTERNS.map(([, re]) => re.source).join("|"), "gi");
+  const out: { text: string; filler: boolean }[] = [];
+  let last = 0;
+  for (const m of transcript.matchAll(all)) {
+    const at = m.index ?? 0;
+    if (at > last) out.push({ text: transcript.slice(last, at), filler: false });
+    out.push({ text: m[0], filler: true });
+    last = at + m[0].length;
+  }
+  if (last < transcript.length) out.push({ text: transcript.slice(last), filler: false });
+  return out;
+}

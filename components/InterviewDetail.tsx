@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { api, sleep } from "@/lib/client/api";
+import { splitFillers } from "@/lib/measures";
 
 type Measures = {
   fillers: { total: number; perMinute: number; breakdown: Record<string, number>; flagged: boolean };
@@ -347,7 +348,8 @@ export default function InterviewDetail(props: {
       {turns.length > 0 && (
         <div className="card no-print">
           <h2>Full transcript</h2>
-          <p className="muted small">{props.demo ? "Each question and the answer, word for word." : "Each question, your answer word for word, and the recording."}</p>
+          <p className="muted small">{props.demo ? "Each question and the answer, word for word." : "Each question, your answer word for word, and the recording."}{" "}
+            Filler words like <mark className="filler">um</mark> and <mark className="filler">you know</mark> are highlighted.</p>
           {turns.map((t, i) => {
             const text = (t.answer_transcript ?? t.live_transcript ?? "").trim();
             const ra = reportByTurn.get(t.id);
@@ -359,7 +361,16 @@ export default function InterviewDetail(props: {
                   {ra && " · "}{ra && <a href={`#answer-${ra.ord}`}>see feedback</a>}
                 </div>
                 <div className="q">Interviewer: {t.question_text}</div>
-                <div className="a">You: {text || <span className="muted">(nothing transcribed)</span>}</div>
+                <div className="a">
+                  You:{" "}
+                  {text ? (
+                    splitFillers(text).map((p, k) =>
+                      p.filler ? <mark key={k} className="filler" title="Filler word">{p.text}</mark> : <span key={k}>{p.text}</span>,
+                    )
+                  ) : (
+                    <span className="muted">(nothing transcribed)</span>
+                  )}
+                </div>
                 {t.audio_url ? (
                   <audio controls preload="none" src={t.audio_url} aria-label={`Recording of answer ${i + 1}`} />
                 ) : props.demo ? null : (

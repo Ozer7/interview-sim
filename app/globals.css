@@ -399,3 +399,6 @@ kbd { font-family: var(--mono); font-size: 0.78rem; padding: 0.1rem 0.4rem; bord
 .net-banner{position:sticky;top:0;z-index:60;padding:.6rem 1rem;text-align:center;font-size:.92rem;font-weight:500}
 .net-banner.off{background:#fdecea;color:#8a1c12;border-bottom:1px solid #f2c4bf}
 .net-banner.on{background:#e6f4ea;color:#1e6b34;border-bottom:1px solid #bfe0c8}
+
+/* Filler words in the transcript */
+mark.filler{background:#fff1c2;color:inherit;border-radius:3px;padding:0 .15em;box-shadow:inset 0 -2px 0 #f0c63a}

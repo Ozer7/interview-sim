@@ -167,7 +167,7 @@ export default function SetupClient({ cap: initialCap, firstName }: { cap: Cap; 
         </div>
         <ol>
           <li><b><span className="num">1</span>Check your setup</b>Allow the microphone, say a few words until it shows <em>We can hear you</em>, and play the test voice.</li>
-          <li><b><span className="num">2</span>Answer out loud</b>The interviewer asks, you answer. Pauses are fine. Click <strong>Done answering</strong> or press <kbd>Space</kbd> when you finish.</li>
+          <li><b><span className="num">2</span>Answer out loud</b>The interviewer asks, you answer. Pauses are fine. Click <strong>Done answering</strong><span className="kbd-hint"> or press <kbd>Space</kbd></span> when you finish.</li>
           <li><b><span className="num">3</span>Read your report</b>When the questions run out (or you end early), your report with the top 3 fixes is ready in under a minute.</li>
         </ol>
       </div>

@@ -646,7 +646,7 @@ export default function InterviewClient(props: {
                 </span>
                 <br />
                 <span className="sub">
-                  {listeningNow ? <>Pausing is fine. Click <strong>Done answering</strong> or press <kbd>Space</kbd> when finished.</>
+                  {listeningNow ? <>Pausing is fine. Tap <strong>Done answering</strong><span className="kbd-hint"> or press <kbd>Space</kbd></span> when finished.</>
                     : speakingNow ? "The question is also shown below. You'll be recording as soon as it ends."
                     : phase === "ending" ? "Saving your answers. Your report comes next."
                     : "Saving your answer. The interviewer replies within a few seconds."}
@@ -662,7 +662,7 @@ export default function InterviewClient(props: {
                 <p className="question-box">Ready when you are.</p>
                 <ul className="muted small" style={{ paddingLeft: "1.1rem", margin: "0 0 1rem" }}>
                   <li>Turn your volume up. The interviewer speaks first.</li>
-                  <li>Answer out loud. Pauses are fine. Nothing ends your turn except <strong>Done answering</strong> (or <kbd>Space</kbd>).</li>
+                  <li>Answer out loud. Pauses are fine. Nothing ends your turn except <strong>Done answering</strong><span className="kbd-hint"> (or <kbd>Space</kbd>)</span>.</li>
                   <li>{props.length} questions{props.targetRole ? `, tailored to ${props.targetRole}` : ""}, each with 1–2 follow-ups. Feedback comes at the end.</li>
                 </ul>
                 <button className="btn primary big" onClick={begin}>Begin interview</button>
@@ -699,9 +699,9 @@ export default function InterviewClient(props: {
                 )}
               </div>
 
-              <div className="row">
+              <div className="row iv-actions">
                 <button className="btn primary big" onClick={() => done()} disabled={!listeningNow} title="Shortcut: Space">
-                  Done answering <kbd style={{ background: "transparent", color: "inherit", borderColor: "rgba(255,255,255,.5)" }}>Space</kbd>
+                  Done answering <kbd className="kbd-hint" style={{ background: "transparent", color: "inherit", borderColor: "rgba(255,255,255,.5)" }}>Space</kbd>
                 </button>
                 <button className="btn big" onClick={() => setConfirmEnd(true)} disabled={phase === "ending"}>
                   End interview

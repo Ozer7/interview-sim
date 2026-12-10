@@ -29,7 +29,7 @@ export default function Help() {
         </li>
         <li>
           <h3>Answer out loud</h3>
-          <p className="muted small">Pause as long as you like. Click <strong>Done answering</strong> or press <kbd>Space</kbd> when finished.</p>
+          <p className="muted small">Pause as long as you like. Click <strong>Done answering</strong><span className="kbd-hint"> or press <kbd>Space</kbd></span> when finished.</p>
         </li>
         <li>
           <h3>Read your report</h3>

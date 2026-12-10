@@ -378,3 +378,19 @@ kbd { font-family: var(--mono); font-size: 0.78rem; padding: 0.1rem 0.4rem; bord
   a { color: inherit; text-decoration: none; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* Touch screens: no keyboard, so no keyboard hints */
+@media (hover: none) and (pointer: coarse) {
+  .kbd-hint { display: none !important; }
+}
+/* Phones: keep Done answering / End interview pinned to the bottom of the screen */
+@media (max-width: 640px) {
+  .iv-actions {
+    position: sticky; bottom: 0; z-index: 5; margin: 0 -1rem; padding: 0.7rem 1rem calc(0.7rem + env(safe-area-inset-bottom));
+    background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(6px); border-top: 1px solid var(--line);
+    display: grid; grid-template-columns: 1fr auto; gap: 0.5rem;
+  }
+  .iv-actions .btn.big { padding: 0.85rem 1rem; }
+  .iv-actions .btn.primary { grid-column: 1 / -1; min-height: 54px; font-size: 1.1rem; }
+  .iv-actions .timer { margin-left: 0 !important; align-self: center; }
+}

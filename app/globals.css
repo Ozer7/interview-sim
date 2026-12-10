@@ -350,12 +350,31 @@ kbd { font-family: var(--mono); font-size: 0.78rem; padding: 0.1rem 0.4rem; bord
   .avatar { max-width: 64px; }
 }
 
-/* Print / Save as PDF: just the report */
+/* Print / Save as PDF: a compact report, a few answers per page */
 @media print {
-  .topbar, .footer, .no-print, audio, .btn, button { display: none !important; }
-  body { background: #fff; }
-  .main { padding: 0; max-width: none; }
-  .card, .fixes, details.answer, .verdict, .measure { box-shadow: none; break-inside: avoid; }
+  @page { margin: 14mm 12mm; }
+  html, body { background: #fff !important; font-size: 10pt; }
+  .topbar, .footer, .no-print, audio, .btn, button, .modal-backdrop { display: none !important; }
+  .main, .main.narrow { padding: 0 !important; max-width: none !important; }
+  .stack > * + * { margin-top: 8px !important; }
+  h1 { font-size: 17pt; margin: 0; }
+  h2 { font-size: 12.5pt; margin: 0 0 6px; }
+  .card, .fixes, details.answer { box-shadow: none !important; border: 1px solid #d9d9d9; border-radius: 8px; padding: 9px 12px !important; break-inside: auto; }
+  .card-head { margin-bottom: 6px !important; }
+  .fixes li + li { margin-top: 4px; }
+  .summary-grid, .measures { grid-template-columns: repeat(4, 1fr) !important; gap: 5px !important; margin-top: 6px !important; }
+  .verdict, .measure { padding: 4px 7px !important; break-inside: avoid; }
+  .verdict .v { font-size: 12pt; }
+  .measure .v { font-size: 10pt; }
+  details.answer + details.answer { margin-top: 6px !important; }
+  details.answer { break-inside: avoid; }
+  details.answer > summary { padding: 0 0 4px !important; break-after: avoid; }
   details.answer > summary::after { display: none; }
+  details.answer .body { padding: 0 !important; }
+  details.answer .body > p { margin: 2px 0; }
+  blockquote.quote { margin: 4px 0 !important; padding: 3px 8px !important; }
+  .tip { padding: 4px 8px !important; margin-top: 5px !important; font-size: 9pt !important; }
+  .pill { border: 1px solid #ccc; }
   a { color: inherit; text-decoration: none; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

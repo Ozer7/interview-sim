@@ -331,7 +331,7 @@ export default function InterviewDetail(props: {
               );
             })}
           </div>
-          {props.isOwner && <Rating interviewId={interview.id} initial={props.rating} />}
+          {props.isOwner && <div className="no-print"><Rating interviewId={interview.id} initial={props.rating} /></div>}
           {!props.isOwner && props.rating && (
             <div className="card">
               <strong>User&apos;s rating: {props.rating.score}/5</strong>
@@ -343,7 +343,7 @@ export default function InterviewDetail(props: {
 
       {/* ───── Full transcript ───── */}
       {turns.length > 0 && (
-        <div className="card">
+        <div className="card no-print">
           <h2>Full transcript</h2>
           <p className="muted small">Each question, your answer word for word, and the recording.</p>
           {turns.map((t, i) => {
@@ -370,7 +370,7 @@ export default function InterviewDetail(props: {
       )}
 
       {props.isOwner && (
-        <div className="row">
+        <div className="row no-print">
           <Link className="btn primary" href="/setup">Start a new interview</Link>
           <Link className="btn" href="/history">All my interviews</Link>
         </div>

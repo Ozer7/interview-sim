@@ -1,0 +1,17 @@
+# Render's free plan sleeps after 15 minutes without traffic, and waking takes about a minute.
+# This pings the site every 10 minutes so reviewers never wait. Free for public repos.
+name: Keep site awake
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping the live site
+        run: |
+          curl -fsS -o /dev/null -w "%{http_code} in %{time_total}s\n" --max-time 120 "$SITE_URL/help" || true
+        env:
+          SITE_URL: https://interview-sim-1f6b.onrender.com

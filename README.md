@@ -3,7 +3,7 @@
 Practice a behavioral interview by voice, then get specific feedback. Built for MCON 368 from the
 *AI Interview Simulator — v1 Spec* (Dec 8, 2026), based on the MVP spec by Ari Gross and Avi Maltz.
 
-**Live site:** https://interview.bluebid.online
+**Live site:** https://interview.bluebid.online (forwards to https://interview-sim-1f6b.onrender.com)
 
 ## What it does
 

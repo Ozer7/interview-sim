@@ -22,7 +22,7 @@ export default async function InterviewDetailPage({
   const isOwner = iv.owner_id === profile.id;
   if (!isOwner) redirect(`/team/interviews/${id}`); // staff looking at someone else's
   if (iv.status === "in_progress") redirect(`/interview/${id}`);
-  const d = await loadDetail(iv);
+  const d = await loadDetail(iv, { withPrevious: true });
   return (
     <main className="main narrow">
       <InterviewDetail {...d} isOwner fresh={fresh === "1"} backHref="/history" backLabel="History" />

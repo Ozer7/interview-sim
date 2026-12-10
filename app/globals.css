@@ -402,3 +402,9 @@ kbd { font-family: var(--mono); font-size: 0.78rem; padding: 0.1rem 0.4rem; bord
 
 /* Filler words in the transcript */
 mark.filler{background:#fff1c2;color:inherit;border-radius:3px;padding:0 .15em;box-shadow:inset 0 -2px 0 #f0c63a}
+
+/* "Compared to last time" line under each verdict tile */
+.delta{margin-top:.35rem;font-size:.78rem;color:var(--ink-3,#6b6b6b)}
+.delta.better span[aria-hidden]{color:#1e6b34;font-weight:600}
+.delta.worse span[aria-hidden]{color:#a3381f;font-weight:600}
+.sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}

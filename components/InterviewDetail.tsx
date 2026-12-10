@@ -80,11 +80,45 @@ function dur(sec: number) {
   return s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s` : `${s} s`;
 }
 
+type M = { measures: Measures };
+
+/** The numbers in the "At a glance" card, shared with "Compared to last time". */
+function glance(a: M[]) {
+  const totalMin = a.reduce((s, x) => s + x.measures.answerLength.seconds, 0) / 60;
+  const fillers = a.reduce((s, x) => s + x.measures.fillers.total, 0);
+  return {
+    clean: a.filter((x) => !x.measures.fillers.flagged && !x.measures.answerLength.flagged && !x.measures.rambling.flagged && !x.measures.timeToStart.flagged).length,
+    rate: totalMin > 0 ? Math.round((fillers / Math.max(totalMin, 0.25)) * 10) / 10 : 0,
+    avgLen: Math.round(a.reduce((s, x) => s + x.measures.answerLength.seconds, 0) / Math.max(1, a.length)),
+    slow: a.filter((x) => x.measures.timeToStart.flagged).length,
+    ramble: a.filter((x) => x.measures.rambling.flagged).length,
+    n: a.length,
+  };
+}
+
+/** One line under a verdict tile: last time's value and whether this time is better. */
+function Delta({ now, before, label, lowerIsBetter = true }: { now: number; before: number; label: string; lowerIsBetter?: boolean }) {
+  const same = Math.abs(now - before) < 1e-9;
+  const better = !same && (lowerIsBetter ? now < before : now > before);
+  return (
+    <div className={`delta ${same ? "same" : better ? "better" : "worse"}`}>
+      Last time {label}
+      <span className="sr-only">{same ? ", no change" : better ? ", better now" : ", worse now"}</span>
+      <span aria-hidden> {same ? "· same" : better ? "↑ better" : "↓ worse"}</span>
+    </div>
+  );
+}
+
+/** How far an average answer length is from the 30 s to 2 min range (0 when inside it). */
+const lenOff = (sec: number) => (sec < 30 ? 30 - sec : sec > 120 ? sec - 120 : 0);
+
 export default function InterviewDetail(props: {
   interview: DetailInterview;
   turns: DetailTurn[];
   report: Report | null;
   rating: { score: number; comment: string | null } | null;
+  /** The owner's previous interview with a report, for "Compared to last time". */
+  previous?: { id: string; started_at: string; answers: M[] } | null;
   isOwner: boolean;
   /** The public example on /example: no saving, rating or deleting. */
   demo?: boolean;
@@ -236,13 +270,9 @@ export default function InterviewDetail(props: {
           </div>
           {(() => {
             const a = report!.answers!;
-            const clean = a.filter((x) => !x.measures.fillers.flagged && !x.measures.answerLength.flagged && !x.measures.rambling.flagged && !x.measures.timeToStart.flagged).length;
-            const totalMin = a.reduce((s, x) => s + x.measures.answerLength.seconds, 0) / 60;
-            const fillers = a.reduce((s, x) => s + x.measures.fillers.total, 0);
-            const rate = totalMin > 0 ? Math.round((fillers / Math.max(totalMin, 0.25)) * 10) / 10 : 0;
-            const avgLen = Math.round(a.reduce((s, x) => s + x.measures.answerLength.seconds, 0) / a.length);
-            const slow = a.filter((x) => x.measures.timeToStart.flagged).length;
-            const ramble = a.filter((x) => x.measures.rambling.flagged).length;
+            const { clean, rate, avgLen, slow, ramble } = glance(a);
+            const prev = props.previous && props.previous.answers.length ? glance(props.previous.answers) : null;
+            const pct = (x: number, n: number) => x / Math.max(1, n);
             return (
               <div className="card">
                 <div className="card-head" style={{ marginBottom: "0.75rem" }}>
@@ -251,11 +281,16 @@ export default function InterviewDetail(props: {
                 </div>
                 {report!.summary && <p style={{ fontSize: "1.02rem", marginTop: 0 }}>{report!.summary}</p>}
                 <div className="summary-grid">
-                  <div className={`verdict ${rate > 5 ? "warn" : "good"}`}><div className="k">Filler words</div><div className="v">{rate}/min</div><div className="s">{rate > 5 ? "Above 5 per minute" : "Under control"}</div></div>
-                  <div className={`verdict ${avgLen < 30 || avgLen > 120 ? "warn" : "good"}`}><div className="k">Average answer</div><div className="v">{dur(avgLen)}</div><div className="s">{avgLen < 30 ? "On the short side" : avgLen > 120 ? "On the long side" : "Good length"}</div></div>
-                  <div className={`verdict ${ramble ? "warn" : "good"}`}><div className="k">Rambling</div><div className="v">{ramble} of {a.length}</div><div className="s">{ramble ? "Some answers lost focus" : "Stayed on point"}</div></div>
-                  <div className={`verdict ${slow ? "warn" : "good"}`}><div className="k">Slow starts</div><div className="v">{slow} of {a.length}</div><div className="s">{slow ? "Over 10 s before speaking" : "Started promptly"}</div></div>
+                  <div className={`verdict ${rate > 5 ? "warn" : "good"}`}><div className="k">Filler words</div><div className="v">{rate}/min</div><div className="s">{rate > 5 ? "Above 5 per minute" : "Under control"}</div>{prev && <Delta now={rate} before={prev.rate} label={`${prev.rate}/min`} />}</div>
+                  <div className={`verdict ${avgLen < 30 || avgLen > 120 ? "warn" : "good"}`}><div className="k">Average answer</div><div className="v">{dur(avgLen)}</div><div className="s">{avgLen < 30 ? "On the short side" : avgLen > 120 ? "On the long side" : "Good length"}</div>{prev && <Delta now={lenOff(avgLen)} before={lenOff(prev.avgLen)} label={dur(prev.avgLen)} />}</div>
+                  <div className={`verdict ${ramble ? "warn" : "good"}`}><div className="k">Rambling</div><div className="v">{ramble} of {a.length}</div><div className="s">{ramble ? "Some answers lost focus" : "Stayed on point"}</div>{prev && <Delta now={pct(ramble, a.length)} before={pct(prev.ramble, prev.n)} label={`${prev.ramble} of ${prev.n}`} />}</div>
+                  <div className={`verdict ${slow ? "warn" : "good"}`}><div className="k">Slow starts</div><div className="v">{slow} of {a.length}</div><div className="s">{slow ? "Over 10 s before speaking" : "Started promptly"}</div>{prev && <Delta now={pct(slow, a.length)} before={pct(prev.slow, prev.n)} label={`${prev.slow} of ${prev.n}`} />}</div>
                 </div>
+                {prev && props.previous && (
+                  <p className="tiny muted" style={{ margin: "0.7rem 0 0" }}>
+                    Compared to your <Link href={`/interviews/${props.previous.id}`}>last interview</Link> (answers with no flags: {clean} of {a.length} now, {prev.clean} of {prev.n} then).
+                  </p>
+                )}
               </div>
             );
           })()}

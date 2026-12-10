@@ -408,3 +408,12 @@ mark.filler{background:#fff1c2;color:inherit;border-radius:3px;padding:0 .15em;b
 .delta.better span[aria-hidden]{color:#1e6b34;font-weight:600}
 .delta.worse span[aria-hidden]{color:#a3381f;font-weight:600}
 .sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+/* Loading placeholders */
+.sk{display:block;border-radius:6px;background:linear-gradient(90deg,#ebe9e3 0%,#f4f2ee 50%,#ebe9e3 100%);background-size:200% 100%;animation:sk 1.3s ease-in-out infinite}
+.sk-row{display:flex;gap:1rem;padding:.8rem 0;border-bottom:1px solid var(--line)}
+.sk-row:last-child{border-bottom:0}
+.sk-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.75rem}
+.sk-grid .card{margin:0}
+@keyframes sk{0%{background-position:100% 0}100%{background-position:-100% 0}}
+@media (prefers-reduced-motion:reduce){.sk{animation:none}}

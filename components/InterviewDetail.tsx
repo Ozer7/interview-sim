@@ -1,0 +1,355 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { api, sleep } from "@/lib/client/api";
+
+type Measures = {
+  fillers: { total: number; perMinute: number; breakdown: Record<string, number>; flagged: boolean };
+  answerLength: { seconds: number; flagged: boolean; reason: string | null };
+  rambling: { flagged: boolean; quote: string | null; reason: string | null };
+  timeToStart: { seconds: number | null; flagged: boolean };
+};
+type ReportAnswer = { ord: number; turnId: string; label: string; question: string; note: string; quote: string; measures: Measures };
+type Report = {
+  status: "pending" | "ready" | "failed";
+  summary: string | null;
+  answers: ReportAnswer[] | null;
+  fixes: { answer_ord: number; title: string; detail: string }[] | null;
+  totals: { fillers: number; avgAnswerSec: number; longStarts: number; answers: number } | null;
+  prompt_version: string | null;
+  error: string | null;
+  started_at: string;
+  finished_at: string | null;
+};
+export type DetailTurn = {
+  id: string; ord: number; main_index: number; followup_index: number; question_text: string;
+  live_transcript: string | null; answer_transcript: string | null; audio_url: string | null;
+  time_to_start_ms: number | null; answer_length_ms: number | null; auto_ended: boolean;
+};
+export type DetailInterview = {
+  id: string; target_role: string | null; length: number; status: string; started_at: string; ended_at: string | null;
+  deleted_by_user: boolean; failure_reason: string | null;
+};
+
+const STATUS: Record<string, [string, string]> = {
+  completed: ["Completed", "good"],
+  ended_early: ["Ended early", "warn"],
+  failed: ["Failed", "bad"],
+  in_progress: ["In progress", "info"],
+};
+export function StatusPill({ status }: { status: string }) {
+  const [label, cls] = STATUS[status] ?? [status, ""];
+  return <span className={`pill ${cls}`}>{label}</span>;
+}
+
+function dur(sec: number) {
+  const s = Math.round(sec);
+  return s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s` : `${s} s`;
+}
+
+export default function InterviewDetail(props: {
+  interview: DetailInterview;
+  turns: DetailTurn[];
+  report: Report | null;
+  rating: { score: number; comment: string | null } | null;
+  isOwner: boolean;
+  fresh?: boolean;
+  backHref: string;
+  backLabel: string;
+}) {
+  const router = useRouter();
+  const { interview, turns } = props;
+  const [report, setReport] = useState<Report | null>(props.report);
+  const [genState, setGenState] = useState<"idle" | "working" | "error">("idle");
+  const [genError, setGenError] = useState("");
+  const [elapsed, setElapsed] = useState(0);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const started = useRef(false);
+
+  const canReport = interview.status !== "in_progress" && turns.length > 0;
+  const autoGenerate = canReport && interview.status !== "failed" && (!report || report.status === "pending");
+
+  async function generate() {
+    setGenState("working");
+    setGenError("");
+    const t0 = Date.now();
+    const timer = setInterval(() => setElapsed(Math.round((Date.now() - t0) / 1000)), 500);
+    try {
+      for (let i = 0; i < 60; i++) {
+        const res = await api<{ report: Report; message?: string }>(`/api/interviews/${interview.id}/report`, { method: "POST" });
+        if (res.ok && res.data.report?.status === "ready") {
+          setReport(res.data.report);
+          setGenState("idle");
+          return;
+        }
+        if (res.status === 202) { await sleep(3000); continue; } // another tab is generating it
+        setGenState("error");
+        setGenError(res.data?.message ?? "We couldn't produce your report.");
+        return;
+      }
+      setGenState("error");
+      setGenError("The report is taking too long.");
+    } finally {
+      clearInterval(timer);
+    }
+  }
+
+  useEffect(() => {
+    if (autoGenerate && !started.current) {
+      started.current = true;
+      generate();
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function doDelete() {
+    setDeleting(true);
+    const res = await api(`/api/interviews/${interview.id}`, { method: "DELETE" });
+    if (res.ok) router.replace("/history?deleted=1");
+    else { setDeleting(false); setConfirmDelete(false); alertish(res.data?.message ?? "Couldn't delete. Please try again."); }
+  }
+  const [toast, setToast] = useState("");
+  function alertish(m: string) { setToast(m); setTimeout(() => setToast(""), 5000); }
+
+  const date = new Date(interview.started_at);
+  const ready = report?.status === "ready" && report.answers && report.fixes;
+  const reportByTurn = new Map((report?.answers ?? []).map((a) => [a.turnId, a]));
+
+  return (
+    <div className="stack">
+      <div className="row" style={{ justifyContent: "space-between" }}>
+        <Link href={props.backHref} className="small">← {props.backLabel}</Link>
+        {props.isOwner && interview.status !== "in_progress" && (
+          <button className="btn sm danger" onClick={() => setConfirmDelete(true)}>Delete from History</button>
+        )}
+      </div>
+
+      <div className="card">
+        <div className="card-head" style={{ marginBottom: "0.3rem" }}>
+          <div>
+            <div className="eyebrow">
+              {interview.target_role ?? "No role given"}. {interview.length === 3 ? "Short" : "Standard"} interview.{" "}
+              {new Date(interview.started_at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" })}.
+            </div>
+            <h1 style={{ marginBottom: 0 }}>Feedback report</h1>
+          </div>
+          <div className="row">
+            {interview.deleted_by_user && <span className="pill bad">Deleted by user</span>}
+            <StatusPill status={interview.status} />
+          </div>
+        </div>
+        <p className="muted small" style={{ margin: 0 }}>
+          {date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "America/New_York" })} at{" "}
+          {date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET · {turns.length} answer{turns.length === 1 ? "" : "s"}
+        </p>
+        {interview.status === "failed" && (
+          <div className="notice bad small" style={{ marginTop: "0.8rem" }}>
+            This interview failed{interview.failure_reason ? `: ${interview.failure_reason}` : "."} What was captured is saved below. It doesn&apos;t count toward the daily limit.
+          </div>
+        )}
+        {interview.status === "ended_early" && turns.length > 0 && (
+          <p className="small muted" style={{ marginTop: "0.6rem", marginBottom: 0 }}>Ended before all questions were asked. The report covers the answers given.</p>
+        )}
+      </div>
+
+      {/* ───── Report ───── */}
+      {turns.length === 0 ? (
+        <div className="notice">No answers were recorded in this interview, so there is no report.</div>
+      ) : genState === "working" ? (
+        <div className="card" role="status">
+          <div className="row"><span className="spinner" /><strong>Analyzing your answers…</strong><span className="muted small">{elapsed} s</span></div>
+          <p className="muted small" style={{ margin: "0.6rem 0 0" }}>
+            Transcribing each answer word for word, measuring filler words, length and pauses, and writing your notes. This usually takes 15–40 seconds.
+          </p>
+        </div>
+      ) : genState === "error" || report?.status === "failed" ? (
+        <div className="notice bad" role="alert">
+          <h3>We couldn&apos;t produce the report</h3>
+          <p className="small">{genError || "The analyzer didn't finish."} Your interview and answers are saved.</p>
+          <button className="btn sm" onClick={generate}>Retry</button>
+        </div>
+      ) : !ready && canReport ? (
+        <div className="card">
+          <p style={{ marginTop: 0 }}>No report yet for this interview.</p>
+          <button className="btn primary" onClick={generate}>Create report from the {turns.length} saved answer{turns.length === 1 ? "" : "s"}</button>
+        </div>
+      ) : ready ? (
+        <>
+          {report!.summary && <p className="card" style={{ margin: 0, fontSize: "1.05rem" }}>{report!.summary}</p>}
+          <div className="fixes">
+            <h2>Top 3 things to fix</h2>
+            <ol>
+              {report!.fixes!.map((f, i) => (
+                <li key={i}>
+                  <strong>{f.title}</strong> <a className="ref" href={`#answer-${f.answer_ord}`}>Answer {f.answer_ord}</a>
+                  <div className="small" style={{ color: "var(--ink-2)" }}>{f.detail}</div>
+                </li>
+              ))}
+            </ol>
+          </div>
+          {report!.totals && (
+            <div className="grid-4">
+              <div className="stat"><div className="k">Answers</div><div className="v">{report!.totals.answers}</div></div>
+              <div className="stat"><div className="k">Filler words</div><div className="v">{report!.totals.fillers} total</div></div>
+              <div className="stat"><div className="k">Avg. answer</div><div className="v">{dur(report!.totals.avgAnswerSec)}</div></div>
+              <div className="stat"><div className="k">Slow starts (&gt;10 s)</div><div className="v">{report!.totals.longStarts}</div></div>
+            </div>
+          )}
+          <div>
+            <h2>Answer by answer</h2>
+            {report!.answers!.map((a, idx) => {
+              const turn = turns.find((t) => t.id === a.turnId);
+              const m = a.measures;
+              const fillerDetail = Object.entries(m.fillers.breakdown).map(([k, v]) => `${k} ×${v}`).join(", ");
+              return (
+                <details key={a.ord} className="answer" id={`answer-${a.ord}`} open={idx === 0}>
+                  <summary>
+                    <span>
+                      <strong>Answer {a.ord}</strong> <span className="muted small">· {a.label}</span>
+                      <br />
+                      <span className="small" style={{ color: "var(--ink-2)" }}>{a.question}</span>
+                    </span>
+                    {[m.fillers.flagged, m.answerLength.flagged, m.rambling.flagged, m.timeToStart.flagged].filter(Boolean).length > 0 && (
+                      <span className="pill warn" style={{ flex: "none" }}>
+                        {[m.fillers.flagged, m.answerLength.flagged, m.rambling.flagged, m.timeToStart.flagged].filter(Boolean).length} flag(s)
+                      </span>
+                    )}
+                  </summary>
+                  <div className="body">
+                    <p style={{ marginBottom: "0.3rem" }}>{a.note}</p>
+                    <blockquote className="quote"><span className="muted" style={{ fontStyle: "normal" }}>You said: </span>&ldquo;{a.quote}&rdquo;</blockquote>
+                    <div className="measures">
+                      <div className={`measure ${m.fillers.flagged ? "flag" : ""}`}>
+                        <div className="k">Filler words</div>
+                        <div className="v">{m.fillers.total} · {m.fillers.perMinute}/min</div>
+                        {fillerDetail && <div className="tiny muted">{fillerDetail}</div>}
+                        {m.fillers.flagged ? <div className="why">Flagged: over 5 per min</div> : <div className="ok">OK</div>}
+                      </div>
+                      <div className={`measure ${m.answerLength.flagged ? "flag" : ""}`}>
+                        <div className="k">Answer length</div>
+                        <div className="v">{dur(m.answerLength.seconds)}</div>
+                        {m.answerLength.flagged ? <div className="why">Flagged: {m.answerLength.reason?.toLowerCase()}</div> : <div className="ok">OK</div>}
+                        {turn?.auto_ended && <div className="tiny muted">Stopped at the 3:00 limit</div>}
+                      </div>
+                      <div className={`measure ${m.rambling.flagged ? "flag" : ""}`}>
+                        <div className="k">Rambling</div>
+                        <div className="v">{m.rambling.flagged ? "Yes" : "No"}</div>
+                        {m.rambling.flagged ? <div className="why">Flagged: {m.rambling.reason}</div> : <div className="ok">OK</div>}
+                      </div>
+                      <div className={`measure ${m.timeToStart.flagged ? "flag" : ""}`}>
+                        <div className="k">Time to start</div>
+                        <div className="v">{m.timeToStart.seconds == null ? "—" : `${m.timeToStart.seconds} s`}</div>
+                        {m.timeToStart.flagged ? <div className="why">Flagged: over 10 seconds</div> : <div className="ok">OK</div>}
+                      </div>
+                    </div>
+                    {m.rambling.flagged && m.rambling.quote && (
+                      <p className="small" style={{ marginTop: "0.6rem", marginBottom: 0 }}>
+                        <span className="muted">Where it rambled:</span> &ldquo;{m.rambling.quote}&rdquo;
+                      </p>
+                    )}
+                    {turn?.audio_url && <audio controls preload="none" src={turn.audio_url} aria-label={`Recording of answer ${a.ord}`} />}
+                  </div>
+                </details>
+              );
+            })}
+          </div>
+          {props.isOwner && <Rating interviewId={interview.id} initial={props.rating} />}
+          {!props.isOwner && props.rating && (
+            <div className="card">
+              <strong>User&apos;s rating: {props.rating.score}/5</strong>
+              {props.rating.comment && <p className="muted" style={{ margin: "0.3rem 0 0" }}>&ldquo;{props.rating.comment}&rdquo;</p>}
+            </div>
+          )}
+        </>
+      ) : null}
+
+      {/* ───── Full transcript ───── */}
+      {turns.length > 0 && (
+        <div className="card">
+          <h2>Full transcript</h2>
+          <p className="muted small">Each question, your answer word for word, and the recording.</p>
+          {turns.map((t, i) => {
+            const text = (t.answer_transcript ?? t.live_transcript ?? "").trim();
+            const ra = reportByTurn.get(t.id);
+            return (
+              <div key={t.id} className="transcript-turn">
+                <div className="tiny muted">
+                  Answer {i + 1} · Question {t.main_index + 1}{t.followup_index ? ` · follow-up ${t.followup_index}` : ""}
+                  {t.answer_length_ms != null && ` · ${dur(t.answer_length_ms / 1000)}`}
+                  {ra && " · "}{ra && <a href={`#answer-${ra.ord}`}>see feedback</a>}
+                </div>
+                <div className="q">Interviewer: {t.question_text}</div>
+                <div className="a">You: {text || <span className="muted">(nothing transcribed)</span>}</div>
+                {t.audio_url ? (
+                  <audio controls preload="none" src={t.audio_url} aria-label={`Recording of answer ${i + 1}`} />
+                ) : (
+                  <div className="tiny muted" style={{ marginTop: "0.3rem" }}>No recording saved for this answer.</div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {props.isOwner && (
+        <div className="row">
+          <Link className="btn primary" href="/setup">Start a new interview</Link>
+          <Link className="btn" href="/history">All my interviews</Link>
+        </div>
+      )}
+
+      {confirmDelete && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="del-title">
+          <div className="modal">
+            <h2 id="del-title">Delete this interview?</h2>
+            <p className="muted">It will disappear from your History. As the recording notice says, the course team and instructor keep their copy.</p>
+            <div className="row" style={{ justifyContent: "flex-end" }}>
+              <button className="btn" onClick={() => setConfirmDelete(false)} disabled={deleting}>Cancel</button>
+              <button className="btn danger" onClick={doDelete} disabled={deleting}>{deleting ? "Deleting…" : "Delete"}</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {toast && <div className="notice bad" role="alert">{toast}</div>}
+    </div>
+  );
+}
+
+function Rating({ interviewId, initial }: { interviewId: string; initial: { score: number; comment: string | null } | null }) {
+  const [score, setScore] = useState<number | null>(initial?.score ?? null);
+  const [comment, setComment] = useState(initial?.comment ?? "");
+  const [state, setState] = useState<"idle" | "saving" | "saved" | "error">(initial ? "saved" : "idle");
+  const [msg, setMsg] = useState("");
+  async function save() {
+    if (!score) return;
+    setState("saving");
+    const res = await api(`/api/interviews/${interviewId}/rating`, { method: "POST", json: { score, comment } });
+    if (res.ok) setState("saved");
+    else { setState("error"); setMsg(res.data?.message ?? "Couldn't save your rating."); }
+  }
+  return (
+    <div className="card">
+      <h2>How useful was this report?</h2>
+      <p className="muted small">1 = not useful, 5 = very useful. Your rating helps the team improve the feedback.</p>
+      <div className="stars" role="group" aria-label="Rating from 1 to 5">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button key={n} type="button" className="star" aria-pressed={score === n} onClick={() => { setScore(n); if (state === "saved") setState("idle"); }}>
+            {n}
+          </button>
+        ))}
+      </div>
+      <label className="field" style={{ marginTop: "0.8rem" }}>
+        <span className="field-label">Comment <span className="muted" style={{ fontWeight: 400 }}>(optional)</span></span>
+        <textarea className="input" rows={3} maxLength={2000} value={comment} onChange={(e) => { setComment(e.target.value); if (state === "saved") setState("idle"); }} placeholder="What was helpful or missing?" />
+      </label>
+      <div className="row" style={{ marginTop: "0.7rem" }}>
+        <button className="btn dark" onClick={save} disabled={!score || state === "saving" || state === "saved"}>
+          {state === "saving" ? "Saving…" : state === "saved" ? "Saved with the interview ✓" : "Save rating"}
+        </button>
+        {!score && <span className="small muted">Pick a number first.</span>}
+        {state === "error" && <span className="small" style={{ color: "var(--bad)" }}>{msg}</span>}
+      </div>
+    </div>
+  );
+}

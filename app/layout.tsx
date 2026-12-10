@@ -1,0 +1,49 @@
+import type { Metadata, Viewport } from "next";
+import Link from "next/link";
+import "./globals.css";
+import { getOptionalProfile, isStaff } from "@/lib/auth";
+import NavLinks from "@/components/NavLinks";
+
+export const metadata: Metadata = {
+  title: { default: "Interview Simulator — practice behavioral interviews by voice", template: "%s · Interview Simulator" },
+  description:
+    "Run a realistic mock behavioral interview by voice with an AI interviewer that follows up on what you say, then get a specific feedback report.",
+  icons: { icon: "/icon.svg" },
+};
+
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#f6f5f1" };
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  let profile = null;
+  try {
+    profile = await getOptionalProfile();
+  } catch {
+    profile = null;
+  }
+  return (
+    <html lang="en">
+      <body>
+        <div className="shell">
+          <header className="topbar">
+            <div className="topbar-inner">
+              <Link href="/" className="brand" aria-label="Interview Simulator home">
+                <span className="brand-mark" aria-hidden>IS</span>
+                <span>Interview Simulator</span>
+              </Link>
+              <NavLinks signedIn={!!profile} staff={!!profile && isStaff(profile)} email={profile?.email ?? null} name={profile?.name ?? null} />
+            </div>
+          </header>
+          {children}
+          <footer className="footer">
+            <div className="footer-inner">
+              <span>Interview Simulator · practice tool for behavioral interviews. It does not replace a real interviewer.</span>
+              <span>
+                <Link href="/help">How it works</Link> · <Link href="/help#privacy">Privacy</Link>
+              </span>
+            </div>
+          </footer>
+        </div>
+      </body>
+    </html>
+  );
+}

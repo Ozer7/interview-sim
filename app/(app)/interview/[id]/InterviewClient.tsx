@@ -1,0 +1,566 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { api, sleep } from "@/lib/client/api";
+import { getSpeechRecognition, micHelp, checkSupport } from "@/lib/client/browser";
+import { speak, stopSpeaking } from "@/lib/client/speech";
+import { pickRecorderMime, toWav16k } from "@/lib/client/wav";
+
+type Q = { ord: number; mainIndex: number; followupIndex: number; text: string; spoken: string };
+type Phase = "ready" | "starting" | "speaking" | "listening" | "processing" | "ending" | "failed" | "interrupted" | "micError";
+
+const WARN_AT = 150_000; // 2:30
+const LIMIT = 180_000;   // 3:00
+const BARS = 12;
+
+function fmt(ms: number) {
+  const s = Math.floor(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+export default function InterviewClient(props: {
+  id: string;
+  questions: string[];
+  targetRole: string | null;
+  length: number;
+  answeredBefore: number;
+}) {
+  const router = useRouter();
+  const [phase, setPhase] = useState<Phase>(props.answeredBefore > 0 ? "interrupted" : "ready");
+  const [q, setQ] = useState<Q | null>(null);
+  const [finalText, setFinalText] = useState("");
+  const [interim, setInterim] = useState("");
+  const [showTranscript, setShowTranscript] = useState(true);
+  const [elapsed, setElapsed] = useState(0);
+  const [level, setLevel] = useState(0);
+  const [status, setStatus] = useState<{ kind: "info" | "warn" | "bad"; text: string } | null>(null);
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  const [answers, setAnswers] = useState(0);
+  const [failInfo, setFailInfo] = useState<string>("");
+
+  // Live objects (refs so callbacks never see stale values)
+  const phaseRef = useRef<Phase>(phase);
+  const qRef = useRef<Q | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const ctxRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const recogRef = useRef<any>(null);
+  const committedRef = useRef("");   // finals from earlier recognition sessions this turn
+  const sessionFinalRef = useRef("");
+  const interimRef = useRef("");
+  const qEndRef = useRef(0);         // when the question finished playing
+  const firstWordRef = useRef<number | null>(null);
+  const vadRef = useRef<{ timer: number; ambient: number[]; runStart: number | null; threshold: number }>({ timer: 0, ambient: [], runStart: null, threshold: 0.02 });
+  const tickRef = useRef<number>(0);
+  const warnedRef = useRef(false);
+  const endRequestedRef = useRef(false);
+  const pendingRef = useRef<Promise<unknown>[]>([]);
+  const finishedRef = useRef(false);
+
+  const set = useCallback((p: Phase) => { phaseRef.current = p; setPhase(p); }, []);
+
+  // Leaving mid-interview: warn, and if they go anyway, mark it "ended early" (answers stay saved).
+  useEffect(() => {
+    const active = () => ["speaking", "listening", "processing", "starting"].includes(phaseRef.current);
+    const before = (e: BeforeUnloadEvent) => { if (active()) { e.preventDefault(); e.returnValue = ""; } };
+    const hide = () => { if (active() && !finishedRef.current) navigator.sendBeacon(`/api/interviews/${props.id}/abandon`); };
+    window.addEventListener("beforeunload", before);
+    window.addEventListener("pagehide", hide);
+    return () => {
+      window.removeEventListener("beforeunload", before);
+      window.removeEventListener("pagehide", hide);
+    };
+  }, [props.id]);
+
+  useEffect(() => () => teardown(), []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function teardown() {
+    clearInterval(tickRef.current);
+    clearInterval(vadRef.current.timer);
+    stopSpeaking();
+    try { recogRef.current?.abort(); } catch {}
+    recogRef.current = null;
+    try { if (recorderRef.current?.state === "recording") recorderRef.current.stop(); } catch {}
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    ctxRef.current?.close().catch(() => {});
+  }
+
+  // ───────────────────────────── setup ─────────────────────────────
+  async function begin() {
+    set("starting");
+    setStatus(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+      streamRef.current = stream;
+      const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+      const ctx: AudioContext = new Ctx();
+      await ctx.resume();
+      ctxRef.current = ctx;
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 1024;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+      analyserRef.current = analyser;
+    } catch (e: any) {
+      set("micError");
+      setFailInfo(e?.name ?? "");
+      return;
+    }
+    const first: Q = { ord: 0, mainIndex: 0, followupIndex: 0, text: props.questions[0], spoken: `Hello, and thanks for coming in. Let's begin. ${props.questions[0]}` };
+    await ask(first);
+  }
+
+  // ───────────────────────────── interviewer turn ─────────────────────────────
+  async function ask(next: Q) {
+    qRef.current = next;
+    setQ(next);
+    committedRef.current = sessionFinalRef.current = interimRef.current = "";
+    setFinalText(""); setInterim("");
+    setElapsed(0);
+    set("speaking");
+    setStatus(null);
+    const r = await speak(next.spoken);
+    if (phaseRef.current !== "speaking") return; // ended while speaking
+    if (r === "failed") setStatus({ kind: "warn", text: "Your browser couldn't play the question aloud. Read it above and answer when ready." });
+    startListening();
+  }
+
+  // ───────────────────────────── candidate turn ─────────────────────────────
+  function startListening() {
+    const stream = streamRef.current;
+    if (!stream) return;
+    firstWordRef.current = null;
+    warnedRef.current = false;
+    chunksRef.current = [];
+    qEndRef.current = performance.now();
+
+    // Recording (saved for playback and the verbatim transcript)
+    const mime = pickRecorderMime();
+    const rec = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), audioBitsPerSecond: 64000 });
+    rec.ondataavailable = (e) => { if (e.data.size) chunksRef.current.push(e.data); };
+    rec.start(1000);
+    recorderRef.current = rec;
+
+    // Live transcript. Browsers stop recognition after silence, so we restart it:
+    // a pause must never end the turn (spec I2).
+    startRecognition();
+
+    // Voice activity: first word time (time to start) and the "You" waveform.
+    const analyser = analyserRef.current!;
+    const buf = new Float32Array(analyser.fftSize);
+    vadRef.current.ambient = [];
+    vadRef.current.runStart = null;
+    vadRef.current.threshold = 0.02;
+    clearInterval(vadRef.current.timer);
+    vadRef.current.timer = window.setInterval(() => {
+      analyser.getFloatTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+      const rms = Math.sqrt(sum / buf.length);
+      setLevel(Math.min(1, rms * 9));
+      const now = performance.now();
+      const v = vadRef.current;
+      if (now - qEndRef.current < 400) { v.ambient.push(rms); return; }
+      if (v.ambient.length && v.threshold === 0.02) {
+        const avg = v.ambient.reduce((a, b) => a + b, 0) / v.ambient.length;
+        v.threshold = Math.min(0.08, Math.max(0.018, avg * 2.5));
+      }
+      if (firstWordRef.current == null) {
+        if (rms > v.threshold) {
+          v.runStart ??= now;
+          if (now - v.runStart >= 160) firstWordRef.current = v.runStart;
+        } else v.runStart = null;
+      }
+    }, 50);
+
+    clearInterval(tickRef.current);
+    tickRef.current = window.setInterval(() => {
+      const ms = performance.now() - qEndRef.current;
+      setElapsed(ms);
+      if (ms >= WARN_AT && !warnedRef.current) {
+        warnedRef.current = true;
+        setStatus({ kind: "warn", text: "30 seconds left for this answer. Start wrapping up." });
+      }
+      if (ms >= LIMIT && phaseRef.current === "listening") {
+        setStatus({ kind: "info", text: "Time's up for this answer (3:00), so we moved on." });
+        done({ auto: true });
+      }
+    }, 250);
+
+    set("listening");
+  }
+
+  function startRecognition() {
+    const SR = getSpeechRecognition();
+    if (!SR) return;
+    const r = new SR();
+    r.lang = "en-US";
+    r.continuous = true;
+    r.interimResults = true;
+    r.maxAlternatives = 1;
+    sessionFinalRef.current = "";
+    r.onresult = (e: any) => {
+      let fin = "", inter = "";
+      for (let i = 0; i < e.results.length; i++) {
+        const t = e.results[i][0].transcript;
+        if (e.results[i].isFinal) fin += t; else inter += t;
+      }
+      sessionFinalRef.current = fin;
+      interimRef.current = inter;
+      if (firstWordRef.current == null && (fin || inter).trim()) firstWordRef.current = performance.now() - 500;
+      setFinalText(join(committedRef.current, fin));
+      setInterim(inter);
+    };
+    r.onerror = (e: any) => {
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+        setStatus({ kind: "warn", text: "Live transcript is blocked in this browser, but your answer is still being recorded." });
+      }
+    };
+    r.onend = () => {
+      // Commit this session's words, then keep listening if the turn isn't over.
+      committedRef.current = join(committedRef.current, sessionFinalRef.current || interimRef.current);
+      sessionFinalRef.current = ""; interimRef.current = "";
+      setFinalText(committedRef.current); setInterim("");
+      if (recogRef.current === r && phaseRef.current === "listening") {
+        setTimeout(() => { if (recogRef.current === r && phaseRef.current === "listening") startRecognition(); }, 150);
+      }
+    };
+    recogRef.current = r;
+    try { r.start(); } catch {}
+  }
+
+  function join(a: string, b: string) {
+    const x = a.trim(), y = b.trim();
+    return x && y ? `${x} ${y}` : x || y;
+  }
+
+  /** Stops recognition and waits briefly for its last words. */
+  function stopRecognition(): Promise<void> {
+    const r = recogRef.current;
+    if (!r) return Promise.resolve();
+    return new Promise((resolve) => {
+      const t = setTimeout(() => {
+        // Ignore anything this recognizer says from now on, so it can't leak into the next answer.
+        r.onresult = null; r.onend = null; r.onerror = null;
+        try { r.abort(); } catch {}
+        recogRef.current = null; resolve();
+      }, 900);
+      const prev = r.onend;
+      r.onend = (ev: any) => { prev?.(ev); clearTimeout(t); recogRef.current = null; resolve(); };
+      try { r.stop(); } catch { clearTimeout(t); recogRef.current = null; resolve(); }
+    });
+  }
+
+  function stopRecorder(): Promise<Blob> {
+    const rec = recorderRef.current;
+    return new Promise((resolve) => {
+      if (!rec || rec.state === "inactive") return resolve(new Blob(chunksRef.current, { type: rec?.mimeType || "audio/webm" }));
+      rec.onstop = () => resolve(new Blob(chunksRef.current, { type: rec.mimeType || "audio/webm" }));
+      try { rec.stop(); } catch { resolve(new Blob(chunksRef.current)); }
+    });
+  }
+
+  async function uploadAudio(ord: number, blob: Blob): Promise<boolean> {
+    try {
+      const wav = await toWav16k(blob);
+      const u = await api<{ url: string }>(`/api/interviews/${props.id}/upload-url`, { method: "POST", json: { ord } });
+      if (!u.ok) return false;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const res = await fetch(u.data.url, { method: "PUT", headers: { "Content-Type": "audio/wav", "x-upsert": "true" }, body: wav }).catch(() => null);
+        if (res?.ok) return true;
+        await sleep(800);
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+
+  // ───────────────────────────── Done answering ─────────────────────────────
+  async function done(opts: { auto?: boolean; endAfter?: boolean } = {}) {
+    if (phaseRef.current !== "listening") return;
+    const cur = qRef.current!;
+    set("processing");
+    const doneAt = performance.now();
+    clearInterval(tickRef.current);
+    clearInterval(vadRef.current.timer);
+    setLevel(0);
+    if (!opts.auto) setStatus(null);
+
+    const [, blob] = await Promise.all([stopRecognition(), stopRecorder()]);
+    const live = join(committedRef.current, sessionFinalRef.current || interimRef.current);
+    const first = firstWordRef.current;
+
+    if (!live && first == null) {
+      if (opts.endAfter) return finish("ended_early");
+      return askToRepeat();
+    }
+
+    const timing = {
+      timeToStartMs: first != null ? Math.max(0, first - qEndRef.current) : null,
+      answerLengthMs: Math.max(0, doneAt - (first ?? qEndRef.current)),
+    };
+
+    // Upload the audio in the background while the interviewer prepares the next question.
+    const upload = uploadAudio(cur.ord, blob);
+    // If the browser heard nothing in words, the server needs the audio to check it.
+    const audioUploaded = live ? false : await upload;
+
+    const body = {
+      ord: cur.ord, mainIndex: cur.mainIndex, followupIndex: cur.followupIndex, questionText: cur.text,
+      liveTranscript: live, audioUploaded, autoEnded: !!opts.auto, endAfter: !!opts.endAfter || endRequestedRef.current,
+      ...timing,
+    };
+
+    let res = await api(`/api/interviews/${props.id}/turns`, { method: "POST", json: body });
+    if (!res.ok && res.status !== 422 && res.status !== 409 && res.status !== 400) {
+      setStatus({ kind: "warn", text: "The AI interviewer didn't respond. Trying again…" });
+      await sleep(1500);
+      res = await api(`/api/interviews/${props.id}/turns`, { method: "POST", json: body });
+    }
+
+    if (res.status === 422) return askToRepeat();
+    if (res.status === 409) return router.replace(`/interviews/${props.id}`);
+    if (!res.ok) {
+      // The answer may have been saved even though the follow-up failed; link its audio if so.
+      if (res.data?.error === "ai_failed") trackAudio(cur.ord, upload, audioUploaded);
+      return failInterview(res.data?.error === "ai_failed" ? "The AI interviewer stopped responding." : "We lost contact with the server.");
+    }
+
+    setAnswers((n) => n + 1);
+    setStatus(null);
+    trackAudio(cur.ord, upload, audioUploaded);
+
+    const next = res.data.next as { action: "ask" | "end"; mainIndex?: number; followupIndex?: number; text?: string; spoken?: string };
+    if (endRequestedRef.current || opts.endAfter) return finish("ended_early");
+    if (next.action === "end") return finish("completed");
+    await ask({ ord: cur.ord + 1, mainIndex: next.mainIndex!, followupIndex: next.followupIndex!, text: next.text!, spoken: next.spoken! });
+  }
+
+  function trackAudio(ord: number, upload: Promise<boolean>, alreadyLinked: boolean) {
+    const p = upload.then(async (ok) => {
+      if (ok && !alreadyLinked) await api(`/api/interviews/${props.id}/audio-done`, { method: "POST", json: { ord } });
+    });
+    pendingRef.current.push(p);
+  }
+
+  async function askToRepeat() {
+    setStatus({ kind: "warn", text: "We didn't catch any words. Please answer again. (Check your microphone is working.)" });
+    set("speaking");
+    await speak("Sorry, I didn't catch that. Could you answer again?");
+    if (phaseRef.current !== "speaking") return;
+    committedRef.current = sessionFinalRef.current = interimRef.current = "";
+    setFinalText(""); setInterim("");
+    startListening();
+  }
+
+  // ───────────────────────────── ending ─────────────────────────────
+  async function finish(reason: "completed" | "ended_early") {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    set("ending");
+    setStatus({ kind: "info", text: reason === "completed" ? "That's the end of the interview. Saving your answers…" : "Ending the interview and saving your answers…" });
+    stopSpeaking();
+    clearInterval(tickRef.current);
+    clearInterval(vadRef.current.timer);
+    try { recogRef.current?.abort(); } catch {}
+    const bye = reason === "completed" ? speak("That's all my questions. Thank you for your time.") : Promise.resolve();
+    // Let the last audio upload finish (up to 15 s) so playback is complete in History.
+    await Promise.all([bye, Promise.race([Promise.allSettled(pendingRef.current), sleep(15000)])]);
+    await api(`/api/interviews/${props.id}/end`, { method: "POST", json: { reason } });
+    teardown();
+    router.replace(`/interviews/${props.id}?fresh=1`);
+  }
+
+  async function failInterview(why: string) {
+    finishedRef.current = true;
+    clearInterval(tickRef.current);
+    await Promise.race([Promise.allSettled(pendingRef.current), sleep(8000)]);
+    const r = await api(`/api/interviews/${props.id}/fail`, { method: "POST", json: { reason: why } });
+    teardown();
+    setFailInfo(`${why} Your interview was saved as failed with the ${r.data?.answers ?? answers} answer(s) captured. A failed interview doesn't count toward your daily limit.`);
+    set("failed");
+  }
+
+  function requestEnd() {
+    setConfirmEnd(false);
+    const p = phaseRef.current;
+    if (p === "listening") {
+      endRequestedRef.current = true;
+      done({ endAfter: true });
+    } else if (p === "processing") {
+      endRequestedRef.current = true;
+      setStatus({ kind: "info", text: "Saving your last answer, then ending…" });
+    } else {
+      finish("ended_early");
+    }
+  }
+
+  // ───────────────────────────── render ─────────────────────────────
+  const mainsDone = q ? q.mainIndex : 0;
+  const speakingNow = phase === "speaking";
+  const listeningNow = phase === "listening";
+
+  if (phase === "interrupted") {
+    return (
+      <div className="card" style={{ maxWidth: 620 }}>
+        <h2>This interview was interrupted</h2>
+        <p className="muted">The page was reloaded or closed partway through. Your {props.answeredBefore} saved answer(s) are kept and you can still get a report on them.</p>
+        <div className="row">
+          <button className="btn primary" onClick={() => finish("ended_early")}>End it and see my report</button>
+          <Link className="btn" href="/setup">Start a new interview</Link>
+        </div>
+      </div>
+    );
+  }
+  if (phase === "micError") {
+    const help = micHelp(checkSupport().browser);
+    return (
+      <div className="notice bad" style={{ maxWidth: 620 }} role="alert">
+        <h3>{failInfo === "NotFoundError" ? "No microphone found" : "Microphone blocked"}</h3>
+        <p className="small">The interview can&apos;t start without a working microphone.</p>
+        <ol className="small">{help.map((h) => <li key={h}>{h}</li>)}</ol>
+        <button className="btn sm" style={{ marginTop: "0.6rem" }} onClick={begin}>Try again</button>
+      </div>
+    );
+  }
+  if (phase === "failed") {
+    return (
+      <div className="card" style={{ maxWidth: 620 }}>
+        <span className="pill bad">Interview failed</span>
+        <h2 style={{ marginTop: "0.6rem" }}>Sorry, something went wrong</h2>
+        <p>{failInfo}</p>
+        <div className="row">
+          <Link className="btn primary" href="/setup">Start a new interview</Link>
+          <Link className="btn" href={`/interviews/${props.id}`}>See what was saved</Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className="iv-top">
+        <div>
+          <div className="eyebrow">Behavioral · Businesslike{props.targetRole ? ` · ${props.targetRole}` : ""}</div>
+          <strong>
+            {q ? `Question ${q.mainIndex + 1} of ${props.length}${q.followupIndex ? ` · follow-up ${q.followupIndex}` : ""}` : `${props.length} questions`}
+          </strong>
+        </div>
+        <div className="progress-dots" aria-label={`Question ${mainsDone + 1} of ${props.length}`}>
+          {Array.from({ length: props.length }, (_, i) => (
+            <span key={i} className={i < mainsDone ? "done" : q && i === mainsDone ? "now" : ""} />
+          ))}
+        </div>
+      </div>
+
+      <div className="iv-grid">
+        <div className="card speaker-panel">
+          {/* Static image on purpose: no animated avatar (spec). */}
+          <img src="/interviewer.svg" alt="Interviewer" className="avatar" />
+          <div>
+            <div className="who">
+              <span className={`label ${speakingNow ? "on" : ""}`}>Interviewer</span>
+              <div className={`wave anim ${speakingNow ? "on" : ""}`} aria-hidden>{Array.from({ length: BARS }, (_, i) => <i key={i} />)}</div>
+              <span className={`label ${listeningNow ? "on" : ""}`}>You</span>
+              <div className={`wave you ${listeningNow ? "on" : ""}`} aria-hidden>
+                {Array.from({ length: BARS }, (_, i) => {
+                  const shape = 0.45 + 0.55 * Math.abs(Math.sin((i + 1) * 1.7));
+                  return <i key={i} style={{ height: listeningNow ? `${Math.max(4, Math.min(24, level * 26 * shape + 4))}px` : undefined }} />;
+                })}
+              </div>
+            </div>
+            <p className="tiny muted" style={{ marginTop: "0.6rem" }}>
+              {speakingNow ? "Interviewer is speaking…" : listeningNow ? (level > 0.06 ? `You are speaking, ${fmt(elapsed)} so far` : `Listening to you, ${fmt(elapsed)} so far`) : phase === "processing" ? "Interviewer is thinking…" : ""}
+            </p>
+          </div>
+        </div>
+
+        <div className="stack" style={{ marginTop: 0 }}>
+          <div className="card">
+            <div className="eyebrow">{q?.followupIndex ? "Follow-up" : "Question"}</div>
+            {phase === "ready" ? (
+              <div>
+                <p className="question-box">Ready when you are.</p>
+                <p className="muted small">
+                  The interviewer will speak first. Answer out loud and click <strong>Done answering</strong> when you&apos;ve finished.
+                  Turn your volume up{props.targetRole ? ` — questions are tailored to ${props.targetRole}` : ""}.
+                </p>
+                <button className="btn primary big" onClick={begin}>Begin interview</button>
+              </div>
+            ) : phase === "starting" ? (
+              <div className="status-line"><span className="spinner" /> Getting the microphone ready…</div>
+            ) : (
+              <p className="question-box" aria-live="polite">{q?.text}</p>
+            )}
+          </div>
+
+          {phase !== "ready" && phase !== "starting" && (
+            <>
+              <div className="card">
+                <div className="card-head" style={{ marginBottom: "0.5rem" }}>
+                  <strong>Your live transcript</strong>
+                  <button type="button" className="btn sm" onClick={() => setShowTranscript((v) => !v)} aria-pressed={!showTranscript}>
+                    {showTranscript ? "Hide" : "Show"}
+                  </button>
+                </div>
+                {showTranscript ? (
+                  <div className="transcript-box" aria-live="off">
+                    {finalText || interim ? (
+                      <>{finalText}{interim && <span className="interim"> {interim}</span>}</>
+                    ) : (
+                      <span className="muted">{listeningNow ? "Start speaking. Your words will appear here." : "…"}</span>
+                    )}
+                  </div>
+                ) : (
+                  <p className="muted small" style={{ margin: 0 }}>Transcript hidden. Your answer is still being recorded.</p>
+                )}
+              </div>
+
+              <div className="row">
+                <button className="btn primary big" onClick={() => done()} disabled={!listeningNow}>
+                  Done answering
+                </button>
+                <button className="btn big" onClick={() => setConfirmEnd(true)} disabled={phase === "ending"}>
+                  End interview
+                </button>
+                {listeningNow && (
+                  <span className={`timer ${elapsed >= WARN_AT ? "" : "muted"}`} style={{ color: elapsed >= WARN_AT ? "var(--warn)" : undefined, marginLeft: "auto" }}>
+                    {fmt(elapsed)} / 3:00
+                  </span>
+                )}
+              </div>
+              <div className="status-line">
+                {listeningNow && <><span className="dot rec" /> Recording. Pausing never ends your turn. An answer can run 3 minutes.</>}
+                {phase === "processing" && <><span className="dot busy" /> Saving your answer…</>}
+                {phase === "speaking" && <><span className="dot busy" /> Listen to the question…</>}
+                {phase === "ending" && <><span className="spinner" /> Wrapping up…</>}
+              </div>
+              {status && <div className={`notice ${status.kind}`} role="status">{status.text}</div>}
+            </>
+          )}
+        </div>
+      </div>
+
+      {confirmEnd && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="end-title">
+          <div className="modal">
+            <h2 id="end-title">End the interview now?</h2>
+            <p className="muted">
+              {phase === "listening" ? "What you've said so far in this answer will be saved. " : ""}
+              You&apos;ll get a report on the answers you&apos;ve given.
+            </p>
+            <div className="row" style={{ justifyContent: "flex-end" }}>
+              <button className="btn" onClick={() => setConfirmEnd(false)}>Keep going</button>
+              <button className="btn dark" onClick={requestEnd}>End interview</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

@@ -1,8 +1,13 @@
 // Converts a MediaRecorder recording (webm/opus in Chrome, mp4/aac in Safari) to a
 // 16 kHz mono 16-bit WAV. WAV plays in every browser and is accepted by the transcriber.
-const TARGET_RATE = 16000;
+export const TARGET_RATE = 16000;
 
 export async function toWav16k(blob: Blob): Promise<Blob> {
+  return encodeWav(await decodeTo16k(blob), TARGET_RATE);
+}
+
+/** Decodes a recording to 16 kHz mono samples. */
+export async function decodeTo16k(blob: Blob): Promise<Float32Array> {
   const Ctx = window.AudioContext || (window as any).webkitAudioContext;
   const ctx: AudioContext = new Ctx();
   try {
@@ -20,13 +25,13 @@ export async function toWav16k(blob: Blob): Promise<Blob> {
     src.connect(off.destination);
     src.start(0);
     const rendered = await off.startRendering();
-    return encodeWav(rendered.getChannelData(0), TARGET_RATE);
+    return rendered.getChannelData(0);
   } finally {
     ctx.close().catch(() => {});
   }
 }
 
-function encodeWav(samples: Float32Array, rate: number): Blob {
+export function encodeWav(samples: Float32Array, rate = TARGET_RATE): Blob {
   const buffer = new ArrayBuffer(44 + samples.length * 2);
   const v = new DataView(buffer);
   const str = (o: number, s: string) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };

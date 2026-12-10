@@ -5,6 +5,7 @@ export const PLAN_VERSION = "plan-v1";
 export const FOLLOWUP_VERSION = "followup-v1";
 export const TRANSCRIBE_VERSION = "transcribe-v1";
 export const REPORT_VERSION = "report-v1";
+export const LIVE_TRANSCRIBE_VERSION = "live-transcribe-v1";
 
 export const INTERVIEWER_PERSONA =
   "You are a balanced, businesslike job interviewer running a behavioral interview. " +
@@ -80,6 +81,11 @@ export const TRANSCRIBE_INSTRUCTION =
   "- Keep repetitions, false starts and self-corrections. Do not clean up grammar.\n" +
   "- Output only the spoken words as plain text. No timestamps, speaker labels, notes or descriptions of sounds.\n" +
   "- If nobody speaks, output nothing at all.";
+
+export const LIVE_TRANSCRIBE_INSTRUCTION =
+  "This is a few seconds cut from the middle of someone answering an interview question, so it may start or end mid-word. " +
+  "Write down the words spoken, in English, as plain text, including filler words. No labels, notes or descriptions of sounds. " +
+  "If nobody speaks, output nothing.";
 
 export function reportPrompt(input: {
   role: string | null;

@@ -124,3 +124,10 @@ insert into staff (email, role) values
   ('ozer@student.touro.edu', 'team'),
   ('jonathan.robinson@touro.edu', 'instructor')
 on conflict (email) do update set role = excluded.role;
+
+-- Keep the free Render site awake: Render's free plan sleeps after 15 idle minutes and takes
+-- about a minute to wake. This pings the site every 10 minutes from the database (free).
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
+select cron.unschedule('keep-site-awake') where exists (select 1 from cron.job where jobname = 'keep-site-awake');
+select cron.schedule('keep-site-awake', '*/10 * * * *', $$select net.http_get('https://interview-sim-1f6b.onrender.com/help')$$);

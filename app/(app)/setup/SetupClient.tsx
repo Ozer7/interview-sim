@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { api, sleep } from "@/lib/client/api";
 import { checkSupport, micHelp, type Support } from "@/lib/client/browser";
+import { testVoice } from "@/lib/client/speech";
 
 type Cap = { used: number; cap: number; remaining: number | null; exempt: boolean; blocked: boolean; resetsAt: string };
 type MicState = "idle" | "asking" | "listening" | "heard" | "blocked" | "missing" | "busy" | "error";
@@ -27,6 +28,9 @@ export default function SetupClient({ cap: initialCap, firstName }: { cap: Cap; 
   const [micLabel, setMicLabel] = useState("");
   const [starting, setStarting] = useState(false);
   const [startMsg, setStartMsg] = useState<{ kind: "info" | "bad"; text: string } | null>(null);
+  const [startSecs, setStartSecs] = useState(0);
+  const [voice, setVoice] = useState<"idle" | "playing" | "ok" | "failed">("idle");
+  const [voiceName, setVoiceName] = useState<string | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const ctxRef = useRef<AudioContext | null>(null);
   const rafRef = useRef<number>(0);
@@ -94,9 +98,25 @@ export default function SetupClient({ cap: initialCap, firstName }: { cap: Cap; 
     }
   }
 
+  async function checkVoice() {
+    setVoice("playing");
+    const r = await testVoice();
+    setVoice(r.ok ? "ok" : "failed");
+    setVoiceName(r.voice);
+  }
+
   async function start() {
     if (starting) return;
     setStarting(true);
+    setStartSecs(0);
+    const t0 = Date.now();
+    const timer = window.setInterval(() => setStartSecs(Math.round((Date.now() - t0) / 1000)), 500);
+    const opened = await doStart().catch(() => false);
+    // Keep the timer running while the interview page opens; it stops when this page goes away.
+    if (!opened) { clearInterval(timer); setStarting(false); }
+  }
+
+  async function doStart(): Promise<boolean> {
     setStartMsg({ kind: "info", text: "Preparing your questions…" });
     let res = await api("/api/interviews", { method: "POST", json: { targetRole: role, length } });
     if (res.status === 502 || res.status === 0 || res.status >= 500) {
@@ -106,8 +126,9 @@ export default function SetupClient({ cap: initialCap, firstName }: { cap: Cap; 
     }
     if (res.ok && res.data?.id) {
       stopMic();
+      setStartMsg({ kind: "info", text: "Questions ready. Opening the interview…" });
       router.push(`/interview/${res.data.id}`);
-      return;
+      return true;
     }
     setStarting(false);
     if (res.status === 429) {
@@ -121,6 +142,7 @@ export default function SetupClient({ cap: initialCap, firstName }: { cap: Cap; 
     } else {
       setStartMsg({ kind: "bad", text: res.data?.message ?? "Something went wrong. Please try again." });
     }
+    return false;
   }
 
   const micOk = mic === "heard";
@@ -217,6 +239,23 @@ export default function SetupClient({ cap: initialCap, firstName }: { cap: Cap; 
                 })}
               </div>
               <p className="tiny muted" style={{ margin: "0.4rem 0 0" }}>Microphone: {micLabel}</p>
+              {micOk && (
+                <div style={{ marginTop: "0.9rem", paddingTop: "0.8rem", borderTop: "1px solid var(--line)" }}>
+                  <div className="row" style={{ justifyContent: "space-between" }}>
+                    <span className="small"><strong>Speakers:</strong> can you hear the interviewer?</span>
+                    <button className="btn sm" onClick={checkVoice} disabled={voice === "playing"}>
+                      {voice === "playing" ? "Playing…" : voice === "idle" ? "Play test" : "Play again"}
+                    </button>
+                  </div>
+                  {voice === "ok" && <p className="tiny muted" style={{ margin: "0.4rem 0 0" }}>Voice: {voiceName ?? "browser default"}. Didn&apos;t hear it? Turn your volume up.</p>}
+                  {voice === "failed" && (
+                    <div className="notice warn small" style={{ marginTop: "0.5rem" }}>
+                      Your browser couldn&apos;t play the interviewer&apos;s voice. You can still do the interview: each question appears on screen.
+                      For voice, try Microsoft Edge or update your browser.
+                    </div>
+                  )}
+                </div>
+              )}
               {!micOk && <p className="tiny muted" style={{ marginTop: "0.5rem" }}>Not moving? Check the right microphone is selected in your browser or system settings.</p>}
             </>
           )}
@@ -274,7 +313,17 @@ export default function SetupClient({ cap: initialCap, firstName }: { cap: Cap; 
           </button>
           <p className="tiny muted" style={{ marginTop: "0.5rem", textAlign: "center" }}>Works in current Chrome, Edge and Safari on a laptop or desktop.</p>
           {!cap.blocked && !micOk && supported && <p className="tiny muted" style={{ marginTop: "0.5rem", textAlign: "center" }}>Finish the microphone check to unlock Start.</p>}
-          {startMsg && <div className={`notice ${startMsg.kind}`} style={{ marginTop: "0.75rem" }} role="status">{startMsg.text}</div>}
+          {starting && (
+            <div className="notice info small" style={{ marginTop: "0.75rem" }} role="status">
+              <div className="row" style={{ gap: "0.5rem" }}><span className="spinner" /><strong>{startMsg?.text ?? "Starting…"}</strong><span className="muted">{startSecs} s</span></div>
+              <p style={{ margin: "0.4rem 0 0" }}>
+                {startSecs < 8 ? "Writing questions for you. This usually takes a few seconds."
+                  : startSecs < 25 ? "Still working. The server may be waking up after a quiet period."
+                  : "Taking longer than usual. Hang on — it will either start or tell you what went wrong (up to about a minute)."}
+              </p>
+            </div>
+          )}
+          {startMsg && !starting && <div className={`notice ${startMsg.kind}`} style={{ marginTop: "0.75rem" }} role="status">{startMsg.text}</div>}
         </div>
       </div>
     </div>

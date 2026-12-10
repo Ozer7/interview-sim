@@ -5,7 +5,7 @@ import Link from "next/link";
 import { api, sleep } from "@/lib/client/api";
 import { getSpeechRecognition, micHelp, checkSupport } from "@/lib/client/browser";
 import { speak, stopSpeaking } from "@/lib/client/speech";
-import { pickRecorderMime, toWav16k } from "@/lib/client/wav";
+import { decodeTo16k, encodeWav, pickRecorderMime, toWav16k, TARGET_RATE } from "@/lib/client/wav";
 
 type Q = { ord: number; mainIndex: number; followupIndex: number; text: string; spoken: string };
 type Phase = "ready" | "starting" | "speaking" | "listening" | "processing" | "ending" | "failed" | "interrupted" | "micError";
@@ -48,6 +48,12 @@ export default function InterviewClient(props: {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const recogRef = useRef<any>(null);
+  // Live transcript source: the browser's own recognition, or (if that fails) short clips sent to the server.
+  const liveModeRef = useRef<"browser" | "server">(getSpeechRecognition() ? "browser" : "server");
+  const [liveMode, setLiveMode] = useState<"browser" | "server">(liveModeRef.current);
+  const srHeardRef = useRef(false);
+  const serverLiveRef = useRef<{ timer: number; busy: boolean; sent: number; text: string }>({ timer: 0, busy: false, sent: 0, text: "" });
+  const [liveBusy, setLiveBusy] = useState(false);
   const committedRef = useRef("");   // finals from earlier recognition sessions this turn
   const sessionFinalRef = useRef("");
   const interimRef = useRef("");
@@ -79,6 +85,7 @@ export default function InterviewClient(props: {
 
   function teardown() {
     clearInterval(tickRef.current);
+    clearInterval(serverLiveRef.current.timer);
     clearInterval(vadRef.current.timer);
     stopSpeaking();
     try { recogRef.current?.abort(); } catch {}
@@ -146,8 +153,12 @@ export default function InterviewClient(props: {
     recorderRef.current = rec;
 
     // Live transcript. Browsers stop recognition after silence, so we restart it:
-    // a pause must never end the turn (spec I2).
-    startRecognition();
+    // a pause must never end the turn (spec I2). If the browser can't transcribe, the server does.
+    srHeardRef.current = false;
+    serverLiveRef.current.sent = 0;
+    serverLiveRef.current.text = "";
+    if (liveModeRef.current === "browser") startRecognition();
+    else startServerLive();
 
     // Voice activity: first word time (time to start) and the "You" waveform.
     const analyser = analyserRef.current!;
@@ -168,6 +179,10 @@ export default function InterviewClient(props: {
       if (v.ambient.length && v.threshold === 0.02) {
         const avg = v.ambient.reduce((a, b) => a + b, 0) / v.ambient.length;
         v.threshold = Math.min(0.08, Math.max(0.018, avg * 2.5));
+      }
+      // Speaking for 6 s with no words from the browser's recognizer: it isn't working here.
+      if (liveModeRef.current === "browser" && firstWordRef.current != null && !srHeardRef.current && now - firstWordRef.current > 6000) {
+        switchToServerLive();
       }
       if (firstWordRef.current == null) {
         if (rms > v.threshold) {
@@ -211,13 +226,15 @@ export default function InterviewClient(props: {
       }
       sessionFinalRef.current = fin;
       interimRef.current = inter;
+      if ((fin || inter).trim()) srHeardRef.current = true;
       if (firstWordRef.current == null && (fin || inter).trim()) firstWordRef.current = performance.now() - 500;
       setFinalText(join(committedRef.current, fin));
       setInterim(inter);
     };
     r.onerror = (e: any) => {
-      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-        setStatus({ kind: "warn", text: "Live transcript is blocked in this browser, but your answer is still being recorded." });
+      // Blocked by a network filter, denied, or unavailable: switch to server transcription.
+      if (["network", "not-allowed", "service-not-allowed", "audio-capture", "language-not-supported"].includes(e.error)) {
+        switchToServerLive();
       }
     };
     r.onend = () => {
@@ -231,6 +248,57 @@ export default function InterviewClient(props: {
     };
     recogRef.current = r;
     try { r.start(); } catch {}
+  }
+
+  function switchToServerLive() {
+    if (liveModeRef.current === "server") return;
+    liveModeRef.current = "server";
+    setLiveMode("server");
+    const r = recogRef.current;
+    recogRef.current = null;
+    if (r) { r.onresult = null; r.onend = null; r.onerror = null; try { r.abort(); } catch {} }
+    if (phaseRef.current === "listening") startServerLive();
+  }
+
+  function startServerLive() {
+    const s = serverLiveRef.current;
+    clearInterval(s.timer);
+    s.timer = window.setInterval(pumpServerLive, 4000);
+  }
+
+  /** Sends the newest few seconds of the answer to the server and appends the words. */
+  async function pumpServerLive() {
+    const s = serverLiveRef.current;
+    if (s.busy || phaseRef.current !== "listening" || !chunksRef.current.length) return;
+    s.busy = true;
+    setLiveBusy(true);
+    try {
+      const blob = new Blob(chunksRef.current, { type: recorderRef.current?.mimeType || "audio/webm" });
+      const pcm = await decodeTo16k(blob);
+      const seg = pcm.subarray(s.sent);
+      if (seg.length < TARGET_RATE) return; // wait for at least a second of new audio
+      const end = pcm.length;
+      let sum = 0;
+      for (let i = 0; i < seg.length; i += 4) sum += seg[i] * seg[i];
+      if (Math.sqrt(sum / (seg.length / 4)) < 0.006) { s.sent = end; return; } // silence: nothing to send
+      const res = await fetch(`/api/interviews/${props.id}/live-transcribe`, {
+        method: "POST",
+        headers: { "Content-Type": "audio/wav" },
+        body: encodeWav(seg),
+      }).catch(() => null);
+      if (!res?.ok || phaseRef.current !== "listening") return;
+      const { text } = await res.json();
+      s.sent = end;
+      if (text) {
+        s.text = join(s.text, text);
+        setFinalText(s.text);
+      }
+    } catch {
+      // A clip that can't be decoded yet is retried on the next tick.
+    } finally {
+      s.busy = false;
+      setLiveBusy(false);
+    }
   }
 
   function join(a: string, b: string) {
@@ -291,8 +359,10 @@ export default function InterviewClient(props: {
     setLevel(0);
     if (!opts.auto) setStatus(null);
 
+    clearInterval(serverLiveRef.current.timer);
     const [, blob] = await Promise.all([stopRecognition(), stopRecorder()]);
-    const live = join(committedRef.current, sessionFinalRef.current || interimRef.current);
+    // In server mode the live text is only a preview; the full answer is transcribed on the server.
+    const live = liveModeRef.current === "server" ? "" : join(committedRef.current, sessionFinalRef.current || interimRef.current);
     const first = firstWordRef.current;
 
     if (!live && first == null) {
@@ -503,7 +573,10 @@ export default function InterviewClient(props: {
             <>
               <div className="card">
                 <div className="card-head" style={{ marginBottom: "0.5rem" }}>
-                  <strong>Your live transcript</strong>
+                  <span>
+                    <strong>Your live transcript</strong>
+                    {liveMode === "server" && <span className="tiny muted"> · updates every few seconds{liveBusy ? " (transcribing…)" : ""}</span>}
+                  </span>
                   <button type="button" className="btn sm" onClick={() => setShowTranscript((v) => !v)} aria-pressed={!showTranscript}>
                     {showTranscript ? "Hide" : "Show"}
                   </button>

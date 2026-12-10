@@ -7,7 +7,11 @@ import { checkSupport, micHelp, type Support } from "@/lib/client/browser";
 import { testVoice } from "@/lib/client/speech";
 
 type Cap = { used: number; cap: number; remaining: number | null; exempt: boolean; blocked: boolean; resetsAt: string };
-type MicState = "idle" | "asking" | "listening" | "heard" | "blocked" | "missing" | "busy" | "error";
+type MicState = "idle" | "remembered" | "asking" | "listening" | "heard" | "blocked" | "missing" | "busy" | "error";
+
+/** A passed mic check is remembered on this browser for two weeks, as long as the mic is still allowed. */
+const MIC_KEY = "is.micCheckedAt";
+const MIC_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
 function resetText(iso: string) {
   const d = new Date(iso);
@@ -47,6 +51,11 @@ export default function SetupClient({
     // If the mic is already blocked, say so before the user even clicks.
     (navigator as any).permissions?.query({ name: "microphone" }).then((p: any) => {
       if (p.state === "denied") setMic("blocked");
+      else if (p.state === "granted") {
+        let at = 0;
+        try { at = Number(localStorage.getItem(MIC_KEY) || 0); } catch {}
+        if (at && Date.now() - at < MIC_TTL_MS) setMic((m) => (m === "idle" ? "remembered" : m));
+      }
     }).catch(() => {});
     return stopMic;
   }, []);
@@ -89,12 +98,19 @@ export default function SetupClient({
         setLevel(Math.min(1, rms * 9));
         if (rms > 0.03) heardMsRef.current += now - last;
         last = now;
-        if (heardMsRef.current > 700) setMic((m) => (m === "listening" ? "heard" : m));
+        if (heardMsRef.current > 700) {
+          setMic((m) => {
+            if (m !== "listening") return m;
+            try { localStorage.setItem(MIC_KEY, String(Date.now())); } catch {}
+            return "heard";
+          });
+        }
         rafRef.current = requestAnimationFrame(tick);
       };
       tick();
     } catch (e: any) {
       const name = e?.name ?? "";
+      try { localStorage.removeItem(MIC_KEY); } catch {}
       if (name === "NotAllowedError" || name === "SecurityError") setMic("blocked");
       else if (name === "NotFoundError" || name === "OverconstrainedError") setMic("missing");
       else if (name === "NotReadableError" || name === "AbortError") setMic("busy");
@@ -154,7 +170,7 @@ export default function SetupClient({
     try { localStorage.setItem("is.tourDone", "1"); } catch {}
   }
 
-  const micOk = mic === "heard";
+  const micOk = mic === "heard" || mic === "remembered";
   const supported = support?.ok ?? false;
   const canStart = supported && micOk && !cap.blocked && !starting;
   const help = micHelp(support?.browser ?? "Chrome");
@@ -245,12 +261,29 @@ export default function SetupClient({
         <div className="card">
           <div className="card-head">
             <h2 style={{ margin: 0 }}>Microphone check</h2>
-            {micOk && <span className="pill good">✓ We can hear you</span>}
+            {micOk && <span className="pill good">{mic === "remembered" ? "✓ Checked before" : "✓ We can hear you"}</span>}
           </div>
           {mic === "idle" && (
             <>
               <p className="muted small">Your browser will ask to use the microphone. Allow it, then say a few words.</p>
               <button className="btn dark" onClick={runMicCheck} disabled={!supported}>Check my microphone</button>
+            </>
+          )}
+          {mic === "remembered" && (
+            <>
+              <p className="small" style={{ marginBottom: "0.6rem" }}>Your microphone passed the check on this browser recently, so you can start right away.</p>
+              <div className="row" style={{ gap: "0.5rem" }}>
+                <button className="btn sm" onClick={runMicCheck}>Check again</button>
+                <button className="btn sm" onClick={checkVoice} disabled={voice === "playing"}>
+                  {voice === "playing" ? "Playing…" : "Test speakers"}
+                </button>
+              </div>
+              {voice === "ok" && <p className="tiny muted" style={{ margin: "0.4rem 0 0" }}>Voice: {voiceName ?? "browser default"}. Didn&apos;t hear it? Turn your volume up.</p>}
+              {voice === "failed" && (
+                <div className="notice warn small" style={{ marginTop: "0.5rem" }}>
+                  Your browser couldn&apos;t play the interviewer&apos;s voice. You can still do the interview: each question appears on screen.
+                </div>
+              )}
             </>
           )}
           {mic === "asking" && <p className="muted small">Waiting for you to allow the microphone…</p>}

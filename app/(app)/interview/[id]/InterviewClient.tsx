@@ -39,6 +39,7 @@ export default function InterviewClient(props: {
   const [answers, setAnswers] = useState(0);
   const [failInfo, setFailInfo] = useState<string>("");
   const [micWarning, setMicWarning] = useState(false);
+  const startedAtRef = useRef<number | null>(null); // when the first question started, for the time-left estimate
   const silentSinceRef = useRef<number | null>(null);
 
   // Live objects (refs so callbacks never see stale values)
@@ -173,6 +174,7 @@ export default function InterviewClient(props: {
       set("micError");
       return;
     }
+    startedAtRef.current = Date.now();
     const first: Q = { ord: 0, mainIndex: 0, followupIndex: 0, text: props.questions[0], spoken: `Hello, and thanks for coming in. Let's begin. ${props.questions[0]}` };
     await ask(first);
   }
@@ -536,6 +538,17 @@ export default function InterviewClient(props: {
     }
   }
 
+  /**
+   * Rough minutes left: questions still to come times the time per question so far
+   * (about 3.5 min each until there's a real pace to go on).
+   */
+  function minutesLeft(cur: Q): number {
+    const doneMains = cur.mainIndex + Math.min(cur.followupIndex, 2) / 3; // progress through the current question
+    const elapsedMin = startedAtRef.current ? (Date.now() - startedAtRef.current) / 60000 : 0;
+    const perQuestion = cur.mainIndex >= 1 && doneMains > 0 ? Math.min(6, Math.max(2, elapsedMin / doneMains)) : 3.5;
+    return Math.max(1, Math.round((props.length - doneMains) * perQuestion));
+  }
+
   // ───────────────────────────── render ─────────────────────────────
   doneRef.current = () => done();
   confirmOpenRef.current = confirmEnd;
@@ -606,6 +619,11 @@ export default function InterviewClient(props: {
           <strong>
             {q ? `Question ${q.mainIndex + 1} of ${props.length}${q.followupIndex ? ` · follow-up ${q.followupIndex}` : ""}` : `${props.length} questions`}
           </strong>
+          {q && (
+            <span className="small muted" style={{ marginLeft: "0.5rem" }}>
+              · about {minutesLeft(q)} min left
+            </span>
+          )}
         </div>
         <div className="progress-dots" aria-label={`Question ${mainsDone + 1} of ${props.length}`}>
           {Array.from({ length: props.length }, (_, i) => (

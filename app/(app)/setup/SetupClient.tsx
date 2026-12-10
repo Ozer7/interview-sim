@@ -31,6 +31,7 @@ export default function SetupClient({ cap: initialCap, firstName }: { cap: Cap; 
   const [startSecs, setStartSecs] = useState(0);
   const [voice, setVoice] = useState<"idle" | "playing" | "ok" | "failed">("idle");
   const [voiceName, setVoiceName] = useState<string | null>(null);
+  const [showTour, setShowTour] = useState(false);
   const streamRef = useRef<MediaStream | null>(null);
   const ctxRef = useRef<AudioContext | null>(null);
   const rafRef = useRef<number>(0);
@@ -39,6 +40,7 @@ export default function SetupClient({ cap: initialCap, firstName }: { cap: Cap; 
 
   useEffect(() => {
     setMounted(true);
+    try { setShowTour(localStorage.getItem("is.tourDone") !== "1"); } catch { setShowTour(true); }
     setSupport(checkSupport());
     // If the mic is already blocked, say so before the user even clicks.
     (navigator as any).permissions?.query({ name: "microphone" }).then((p: any) => {
@@ -145,12 +147,35 @@ export default function SetupClient({ cap: initialCap, firstName }: { cap: Cap; 
     return false;
   }
 
+  function closeTour() {
+    setShowTour(false);
+    try { localStorage.setItem("is.tourDone", "1"); } catch {}
+  }
+
   const micOk = mic === "heard";
   const supported = support?.ok ?? false;
   const canStart = supported && micOk && !cap.blocked && !starting;
   const help = micHelp(support?.browser ?? "Chrome");
 
   return (
+    <>
+    {showTour ? (
+      <div className="tour" role="region" aria-label="How it works">
+        <div className="row" style={{ justifyContent: "space-between" }}>
+          <strong>First time here? Here&apos;s how it works.</strong>
+          <button className="btn sm" onClick={closeTour}>Got it</button>
+        </div>
+        <ol>
+          <li><b><span className="num">1</span>Check your setup</b>Allow the microphone, say a few words until it shows <em>We can hear you</em>, and play the test voice.</li>
+          <li><b><span className="num">2</span>Answer out loud</b>The interviewer asks, you answer. Pauses are fine. Click <strong>Done answering</strong> or press <kbd>Space</kbd> when you finish.</li>
+          <li><b><span className="num">3</span>Read your report</b>When the questions run out (or you end early), your report with the top 3 fixes is ready in under a minute.</li>
+        </ol>
+      </div>
+    ) : mounted ? (
+      <p className="small" style={{ marginTop: "-0.75rem", marginBottom: "1rem" }}>
+        <button className="linklike small" style={{ color: "var(--accent)", padding: 0 }} onClick={() => setShowTour(true)}>How does it work?</button>
+      </p>
+    ) : null}
     <div className="grid-2" style={{ alignItems: "start" }}>
       <div className="card stack">
         <div>
@@ -194,7 +219,7 @@ export default function SetupClient({ cap: initialCap, firstName }: { cap: Cap; 
 
         <div>
           <span className="field-label">Interviewer</span>
-          <p className="muted small" style={{ margin: 0 }}>Balanced and businesslike. Asks 1–2 follow-ups on each answer.</p>
+          <p className="muted small" style={{ margin: 0 }}>Balanced and businesslike. Asks 1–2 follow-up questions about what you said.</p>
         </div>
       </div>
 
@@ -327,5 +352,6 @@ export default function SetupClient({ cap: initialCap, firstName }: { cap: Cap; 
         </div>
       </div>
     </div>
+    </>
   );
 }

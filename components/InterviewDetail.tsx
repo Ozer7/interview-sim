@@ -43,6 +43,37 @@ export function StatusPill({ status }: { status: string }) {
   return <span className={`pill ${cls}`}>{label}</span>;
 }
 
+// Short, concrete practice tips shown under a flagged measure.
+const TIPS = {
+  fillers: "Swap fillers for a silent pause. Slow down a little and take a breath before each new point.",
+  short: "Add the situation, what you personally did, and the result. Aim for about 60–90 seconds.",
+  long: "Lead with the result, then give two or three key details. Cut the background.",
+  rambling: "Plan your ending before you start: state the result and what you learned, then stop.",
+  slow: "It's fine to say \"Let me think for a second.\" Then open with the situation in one sentence.",
+};
+
+/** A short chime and tab-title alert when the report finishes (useful if you switched tabs). */
+function announceReady() {
+  try {
+    const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+    const ctx: AudioContext = new Ctx();
+    [660, 880].forEach((f, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = f; o.type = "sine";
+      const t = ctx.currentTime + i * 0.16;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.18, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+      o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.4);
+    });
+    setTimeout(() => ctx.close().catch(() => {}), 1200);
+  } catch {}
+  if (document.hidden) {
+    const old = document.title;
+    document.title = "✓ Your report is ready";
+    const back = () => { document.title = old; document.removeEventListener("visibilitychange", back); };
+    document.addEventListener("visibilitychange", back);
+  }
+}
+
 function dur(sec: number) {
   const s = Math.round(sec);
   return s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s` : `${s} s`;
@@ -81,6 +112,7 @@ export default function InterviewDetail(props: {
         const res = await api<{ report: Report; message?: string }>(`/api/interviews/${interview.id}/report`, { method: "POST" });
         if (res.ok && res.data.report?.status === "ready") {
           setReport(res.data.report);
+          if (Date.now() - t0 > 2500) announceReady();
           setGenState("idle");
           return;
         }
@@ -103,6 +135,15 @@ export default function InterviewDetail(props: {
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  function printReport() {
+    const all = Array.from(document.querySelectorAll("details.answer")) as HTMLDetailsElement[];
+    const was = all.map((d) => d.open);
+    all.forEach((d) => (d.open = true));
+    const restore = () => { all.forEach((d, i) => (d.open = was[i])); window.removeEventListener("afterprint", restore); };
+    window.addEventListener("afterprint", restore);
+    window.print();
+  }
+
   async function doDelete() {
     setDeleting(true);
     const res = await api(`/api/interviews/${interview.id}`, { method: "DELETE" });
@@ -119,10 +160,13 @@ export default function InterviewDetail(props: {
   return (
     <div className="stack">
       <div className="row" style={{ justifyContent: "space-between" }}>
-        <Link href={props.backHref} className="small">← {props.backLabel}</Link>
-        {props.isOwner && interview.status !== "in_progress" && (
-          <button className="btn sm danger" onClick={() => setConfirmDelete(true)}>Delete from History</button>
-        )}
+        <Link href={props.backHref} className="small no-print">← {props.backLabel}</Link>
+        <div className="row" style={{ gap: "0.5rem" }}>
+          {ready && <button className="btn sm" onClick={printReport} title="Opens your browser's print window. Choose Save as PDF to download.">Print / Save as PDF</button>}
+          {props.isOwner && interview.status !== "in_progress" && (
+            <button className="btn sm danger" onClick={() => setConfirmDelete(true)}>Delete from History</button>
+          )}
+        </div>
       </div>
 
       <div className="card">
@@ -160,7 +204,7 @@ export default function InterviewDetail(props: {
         <div className="card" role="status">
           <div className="row"><span className="spinner" /><strong>Analyzing your answers…</strong><span className="muted small">{elapsed} s</span></div>
           <p className="muted small" style={{ margin: "0.6rem 0 0" }}>
-            Transcribing each answer word for word, measuring filler words, length and pauses, and writing your notes. This usually takes 15–40 seconds.
+            Transcribing your answers word for word, counting filler words and pauses, and writing your notes. Usually under 30 seconds. We&apos;ll play a sound when it&apos;s ready.
           </p>
         </div>
       ) : genState === "error" || report?.status === "failed" ? (
@@ -176,7 +220,6 @@ export default function InterviewDetail(props: {
         </div>
       ) : ready ? (
         <>
-          {report!.summary && <p className="card" style={{ margin: 0, fontSize: "1.05rem" }}>{report!.summary}</p>}
           <div className="fixes">
             <h2>Top 3 things to fix</h2>
             <ol>
@@ -188,14 +231,31 @@ export default function InterviewDetail(props: {
               ))}
             </ol>
           </div>
-          {report!.totals && (
-            <div className="grid-4">
-              <div className="stat"><div className="k">Answers</div><div className="v">{report!.totals.answers}</div></div>
-              <div className="stat"><div className="k">Filler words</div><div className="v">{report!.totals.fillers} total</div></div>
-              <div className="stat"><div className="k">Avg. answer</div><div className="v">{dur(report!.totals.avgAnswerSec)}</div></div>
-              <div className="stat"><div className="k">Slow starts (&gt;10 s)</div><div className="v">{report!.totals.longStarts}</div></div>
-            </div>
-          )}
+          {(() => {
+            const a = report!.answers!;
+            const clean = a.filter((x) => !x.measures.fillers.flagged && !x.measures.answerLength.flagged && !x.measures.rambling.flagged && !x.measures.timeToStart.flagged).length;
+            const totalMin = a.reduce((s, x) => s + x.measures.answerLength.seconds, 0) / 60;
+            const fillers = a.reduce((s, x) => s + x.measures.fillers.total, 0);
+            const rate = totalMin > 0 ? Math.round((fillers / Math.max(totalMin, 0.25)) * 10) / 10 : 0;
+            const avgLen = Math.round(a.reduce((s, x) => s + x.measures.answerLength.seconds, 0) / a.length);
+            const slow = a.filter((x) => x.measures.timeToStart.flagged).length;
+            const ramble = a.filter((x) => x.measures.rambling.flagged).length;
+            return (
+              <div className="card">
+                <div className="card-head" style={{ marginBottom: "0.75rem" }}>
+                  <h2 style={{ margin: 0 }}>At a glance</h2>
+                  <span className={`pill ${clean === a.length ? "good" : "warn"}`}>{clean} of {a.length} answers with no flags</span>
+                </div>
+                {report!.summary && <p style={{ fontSize: "1.02rem", marginTop: 0 }}>{report!.summary}</p>}
+                <div className="summary-grid">
+                  <div className={`verdict ${rate > 5 ? "warn" : "good"}`}><div className="k">Filler words</div><div className="v">{rate}/min</div><div className="s">{rate > 5 ? "Above 5 per minute" : "Under control"}</div></div>
+                  <div className={`verdict ${avgLen < 30 || avgLen > 120 ? "warn" : "good"}`}><div className="k">Average answer</div><div className="v">{dur(avgLen)}</div><div className="s">{avgLen < 30 ? "On the short side" : avgLen > 120 ? "On the long side" : "Good length"}</div></div>
+                  <div className={`verdict ${ramble ? "warn" : "good"}`}><div className="k">Rambling</div><div className="v">{ramble} of {a.length}</div><div className="s">{ramble ? "Some answers lost focus" : "Stayed on point"}</div></div>
+                  <div className={`verdict ${slow ? "warn" : "good"}`}><div className="k">Slow starts</div><div className="v">{slow} of {a.length}</div><div className="s">{slow ? "Over 10 s before speaking" : "Started promptly"}</div></div>
+                </div>
+              </div>
+            );
+          })()}
           <div>
             <h2>Answer by answer</h2>
             {report!.answers!.map((a, idx) => {
@@ -210,11 +270,12 @@ export default function InterviewDetail(props: {
                       <br />
                       <span className="small" style={{ color: "var(--ink-2)" }}>{a.question}</span>
                     </span>
-                    {[m.fillers.flagged, m.answerLength.flagged, m.rambling.flagged, m.timeToStart.flagged].filter(Boolean).length > 0 && (
-                      <span className="pill warn" style={{ flex: "none" }}>
-                        {[m.fillers.flagged, m.answerLength.flagged, m.rambling.flagged, m.timeToStart.flagged].filter(Boolean).length} flag(s)
-                      </span>
-                    )}
+                    {(() => {
+                      const n = [m.fillers.flagged, m.answerLength.flagged, m.rambling.flagged, m.timeToStart.flagged].filter(Boolean).length;
+                      return n > 0
+                        ? <span className="pill warn" style={{ flex: "none" }}>{n} flag{n === 1 ? "" : "s"}</span>
+                        : <span className="pill good" style={{ flex: "none" }}>No flags</span>;
+                    })()}
                   </summary>
                   <div className="body">
                     <p style={{ marginBottom: "0.3rem" }}>{a.note}</p>
@@ -243,6 +304,22 @@ export default function InterviewDetail(props: {
                         {m.timeToStart.flagged ? <div className="why">Flagged: over 10 seconds</div> : <div className="ok">OK</div>}
                       </div>
                     </div>
+                    {(() => {
+                      const tips = [
+                        m.fillers.flagged && ["Filler words", TIPS.fillers],
+                        m.answerLength.flagged && ["Answer length", m.answerLength.seconds < 30 ? TIPS.short : TIPS.long],
+                        m.rambling.flagged && ["Rambling", TIPS.rambling],
+                        m.timeToStart.flagged && ["Time to start", TIPS.slow],
+                      ].filter(Boolean) as [string, string][];
+                      return tips.length ? (
+                        <div className="tip" style={{ marginTop: "0.7rem", fontSize: "0.86rem", padding: "0.6rem 0.8rem" }}>
+                          <strong>How to fix it</strong>
+                          <ul style={{ margin: "0.3rem 0 0", paddingLeft: "1.1rem" }}>
+                            {tips.map(([k, t]) => <li key={k}><strong>{k}:</strong> {t}</li>)}
+                          </ul>
+                        </div>
+                      ) : null;
+                    })()}
                     {m.rambling.flagged && m.rambling.quote && (
                       <p className="small" style={{ marginTop: "0.6rem", marginBottom: 0 }}>
                         <span className="muted">Where it rambled:</span> &ldquo;{m.rambling.quote}&rdquo;

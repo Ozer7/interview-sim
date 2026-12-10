@@ -67,6 +67,8 @@ export default function InterviewClient(props: {
   const finishedRef = useRef(false);
 
   const set = useCallback((p: Phase) => { phaseRef.current = p; setPhase(p); }, []);
+  const doneRef = useRef<(() => void) | null>(null);
+  const confirmOpenRef = useRef(false);
 
   // Leaving mid-interview: warn, and if they go anyway, mark it "ended early" (answers stay saved).
   useEffect(() => {
@@ -82,6 +84,19 @@ export default function InterviewClient(props: {
   }, [props.id]);
 
   useEffect(() => () => teardown(), []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Keyboard: Space = Done answering (only while it's your turn, and not while typing in a field).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || e.repeat || phaseRef.current !== "listening" || confirmOpenRef.current) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)) return;
+      e.preventDefault();
+      doneRef.current?.();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   function teardown() {
     clearInterval(tickRef.current);
@@ -471,6 +486,8 @@ export default function InterviewClient(props: {
   }
 
   // ───────────────────────────── render ─────────────────────────────
+  doneRef.current = () => done();
+  confirmOpenRef.current = confirmEnd;
   const mainsDone = q ? q.mainIndex : 0;
   const speakingNow = phase === "speaking";
   const listeningNow = phase === "listening";
@@ -551,15 +568,34 @@ export default function InterviewClient(props: {
         </div>
 
         <div className="stack" style={{ marginTop: 0 }}>
+          {phase !== "ready" && phase !== "starting" && (
+            <div className={`turn-banner ${listeningNow ? "you" : speakingNow ? "them" : "wait"}`} role="status" aria-live="polite">
+              <span className="icon" aria-hidden>{listeningNow ? "●" : speakingNow ? "♪" : "…"}</span>
+              <span>
+                <span className="big">
+                  {listeningNow ? "Your turn. Answer out loud." : speakingNow ? "Interviewer is speaking. Listen." : phase === "ending" ? "Wrapping up the interview…" : "One moment. Preparing the next question…"}
+                </span>
+                <br />
+                <span className="sub">
+                  {listeningNow ? <>Pausing is fine. Click <strong>Done answering</strong> or press <kbd>Space</kbd> when finished.</>
+                    : speakingNow ? "The question is also shown below. You'll be recording as soon as it ends."
+                    : phase === "ending" ? "Saving your answers. Your report comes next."
+                    : "Saving your answer. The interviewer replies within a few seconds."}
+                </span>
+              </span>
+              {listeningNow && <span className="right timer">{fmt(elapsed)}<span className="tiny muted" style={{ display: "block", fontWeight: 400 }}>of 3:00</span></span>}
+            </div>
+          )}
           <div className="card">
             <div className="eyebrow">{q?.followupIndex ? "Follow-up" : "Question"}</div>
             {phase === "ready" ? (
               <div>
                 <p className="question-box">Ready when you are.</p>
-                <p className="muted small">
-                  The interviewer will speak first. Answer out loud and click <strong>Done answering</strong> when you&apos;ve finished.
-                  Turn your volume up{props.targetRole ? ` — questions are tailored to ${props.targetRole}` : ""}.
-                </p>
+                <ul className="muted small" style={{ paddingLeft: "1.1rem", margin: "0 0 1rem" }}>
+                  <li>Turn your volume up. The interviewer speaks first.</li>
+                  <li>Answer out loud. Pauses are fine. Nothing ends your turn except <strong>Done answering</strong> (or <kbd>Space</kbd>).</li>
+                  <li>{props.length} questions{props.targetRole ? `, tailored to ${props.targetRole}` : ""}, each with 1–2 follow-ups. Feedback comes at the end.</li>
+                </ul>
                 <button className="btn primary big" onClick={begin}>Begin interview</button>
               </div>
             ) : phase === "starting" ? (
@@ -595,8 +631,8 @@ export default function InterviewClient(props: {
               </div>
 
               <div className="row">
-                <button className="btn primary big" onClick={() => done()} disabled={!listeningNow}>
-                  Done answering
+                <button className="btn primary big" onClick={() => done()} disabled={!listeningNow} title="Shortcut: Space">
+                  Done answering <kbd style={{ background: "transparent", color: "inherit", borderColor: "rgba(255,255,255,.5)" }}>Space</kbd>
                 </button>
                 <button className="btn big" onClick={() => setConfirmEnd(true)} disabled={phase === "ending"}>
                   End interview
@@ -608,7 +644,7 @@ export default function InterviewClient(props: {
                 )}
               </div>
               <div className="status-line">
-                {listeningNow && <><span className="dot rec" /> Recording. Pausing never ends your turn. An answer can run 3 minutes.</>}
+                {listeningNow && <><span className="dot rec" /> Recording · answers can run up to 3 minutes</>}
                 {phase === "processing" && <><span className="dot busy" /> Saving your answer…</>}
                 {phase === "speaking" && <><span className="dot busy" /> Listen to the question…</>}
                 {phase === "ending" && <><span className="spinner" /> Wrapping up…</>}

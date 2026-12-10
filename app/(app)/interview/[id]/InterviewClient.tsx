@@ -616,16 +616,16 @@ export default function InterviewClient(props: {
       <div className="iv-top">
         <div>
           <div className="eyebrow">Behavioral · Businesslike{props.targetRole ? ` · ${props.targetRole}` : ""}</div>
-          <strong>
+          <h1 className="iv-h1">
             {q ? `Question ${q.mainIndex + 1} of ${props.length}${q.followupIndex ? ` · follow-up ${q.followupIndex}` : ""}` : `${props.length} questions`}
-          </strong>
+          </h1>
           {q && (
             <span className="small muted" style={{ marginLeft: "0.5rem" }}>
               · about {minutesLeft(q)} min left
             </span>
           )}
         </div>
-        <div className="progress-dots" aria-label={`Question ${mainsDone + 1} of ${props.length}`}>
+        <div className="progress-dots" role="img" aria-label={`Question ${mainsDone + 1} of ${props.length}`}>
           {Array.from({ length: props.length }, (_, i) => (
             <span key={i} className={i < mainsDone ? "done" : q && i === mainsDone ? "now" : ""} />
           ))}

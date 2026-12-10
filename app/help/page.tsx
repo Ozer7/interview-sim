@@ -5,7 +5,7 @@ export const metadata = { title: "How it works" };
 function Card({ title, children, id }: { title: string; children: React.ReactNode; id?: string }) {
   return (
     <section className="card" id={id} style={{ margin: 0 }}>
-      <h3 style={{ marginBottom: "0.5rem" }}>{title}</h3>
+      <h2 className="h3" style={{ marginBottom: "0.5rem" }}>{title}</h2>
       <div className="small" style={{ color: "var(--ink-2)" }}>{children}</div>
     </section>
   );
@@ -24,15 +24,15 @@ export default function Help() {
 
       <ol className="steps">
         <li>
-          <h3>Set up</h3>
+          <h2 className="h3">Set up</h2>
           <p className="muted small">Pick a role (optional) and a length, then check your mic and speakers.</p>
         </li>
         <li>
-          <h3>Answer out loud</h3>
+          <h2 className="h3">Answer out loud</h2>
           <p className="muted small">Pause as long as you like. Click <strong>Done answering</strong><span className="kbd-hint"> or press <kbd>Space</kbd></span> when finished.</p>
         </li>
         <li>
-          <h3>Read your report</h3>
+          <h2 className="h3">Read your report</h2>
           <p className="muted small">Your top 3 fixes, a note on every answer, and four delivery measures.</p>
         </li>
       </ol>

@@ -128,6 +128,8 @@ export default function InterviewDetail(props: {
 }) {
   const router = useRouter();
   const { interview, turns } = props;
+  // Same role and length as this interview, filled in on the setup screen.
+  const practiceAgainHref = `/setup?${new URLSearchParams({ ...(interview.target_role ? { role: interview.target_role } : {}), length: String(interview.length) })}`;
   const [report, setReport] = useState<Report | null>(props.report);
   const [genState, setGenState] = useState<"idle" | "working" | "error">("idle");
   const [genError, setGenError] = useState("");
@@ -419,7 +421,7 @@ export default function InterviewDetail(props: {
 
       {props.isOwner && (
         <div className="row no-print">
-          <Link className="btn primary" href="/setup">Start a new interview</Link>
+          <Link className="btn primary" href={practiceAgainHref}>Practice again</Link>
           <Link className="btn" href="/history">All my interviews</Link>
         </div>
       )}

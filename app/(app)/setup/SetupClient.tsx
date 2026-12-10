@@ -17,12 +17,14 @@ function resetText(iso: string) {
   return `${time} your time (in ${h ? `${h} h ` : ""}${m} min)`;
 }
 
-export default function SetupClient({ cap: initialCap, firstName }: { cap: Cap; firstName: string | null }) {
+export default function SetupClient({
+  cap: initialCap, firstName, initialRole = "", initialLength = 3,
+}: { cap: Cap; firstName: string | null; initialRole?: string; initialLength?: 3 | 5 }) {
   const router = useRouter();
   const [cap, setCap] = useState(initialCap);
   const [support, setSupport] = useState<Support | null>(null);
-  const [role, setRole] = useState("");
-  const [length, setLength] = useState<3 | 5>(3);
+  const [role, setRole] = useState(initialRole);
+  const [length, setLength] = useState<3 | 5>(initialLength);
   const [mic, setMic] = useState<MicState>("idle");
   const [level, setLevel] = useState(0);
   const [micLabel, setMicLabel] = useState("");

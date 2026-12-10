@@ -4,7 +4,11 @@ import SetupClient from "./SetupClient";
 
 export const metadata = { title: "New interview" };
 
-export default async function SetupPage() {
+export default async function SetupPage({ searchParams }: { searchParams: Promise<{ role?: string; length?: string }> }) {
+  // "Practice again" on a report links here with the last role and length filled in.
+  const sp = await searchParams;
+  const initialRole = (sp.role ?? "").slice(0, 80);
+  const initialLength = sp.length === "5" ? 5 : 3;
   const profile = await requirePageProfile("/setup");
   await closeStaleFor(profile.id);
   const cap = await capStatus(profile);
@@ -19,7 +23,7 @@ export default async function SetupPage() {
           Feedback comes after the interview ends.
         </p>
       </div>
-      <SetupClient cap={cap} firstName={profile.name?.split(" ")[0] ?? null} />
+      <SetupClient cap={cap} firstName={profile.name?.split(" ")[0] ?? null} initialRole={initialRole} initialLength={initialLength} />
     </main>
   );
 }

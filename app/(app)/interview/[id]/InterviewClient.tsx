@@ -8,7 +8,7 @@ import { speak, stopSpeaking } from "@/lib/client/speech";
 import { decodeTo16k, encodeWav, pickRecorderMime, toWav16k, TARGET_RATE } from "@/lib/client/wav";
 
 type Q = { ord: number; mainIndex: number; followupIndex: number; text: string; spoken: string };
-type Phase = "ready" | "starting" | "speaking" | "listening" | "processing" | "ending" | "failed" | "interrupted" | "micError";
+type Phase = "ready" | "starting" | "speaking" | "listening" | "processing" | "ending" | "failed" | "interrupted" | "micError" | "micLost";
 
 const WARN_AT = 150_000; // 2:30
 const LIMIT = 180_000;   // 3:00
@@ -38,6 +38,8 @@ export default function InterviewClient(props: {
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [answers, setAnswers] = useState(0);
   const [failInfo, setFailInfo] = useState<string>("");
+  const [micWarning, setMicWarning] = useState(false);
+  const silentSinceRef = useRef<number | null>(null);
 
   // Live objects (refs so callbacks never see stale values)
   const phaseRef = useRef<Phase>(phase);
@@ -111,15 +113,16 @@ export default function InterviewClient(props: {
   }
 
   // ───────────────────────────── setup ─────────────────────────────
-  async function begin() {
-    set("starting");
-    setStatus(null);
+  /** Opens the microphone and watches it: unplugged, blocked or muted mid-interview is reported. */
+  async function openMic(): Promise<boolean> {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       });
+      streamRef.current?.getTracks().forEach((t) => t.stop());
       streamRef.current = stream;
       const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+      ctxRef.current?.close().catch(() => {});
       const ctx: AudioContext = new Ctx();
       await ctx.resume();
       ctxRef.current = ctx;
@@ -127,9 +130,47 @@ export default function InterviewClient(props: {
       analyser.fftSize = 1024;
       ctx.createMediaStreamSource(stream).connect(analyser);
       analyserRef.current = analyser;
+      const track = stream.getAudioTracks()[0];
+      if (track) {
+        track.onended = () => { if (streamRef.current === stream) micLost(); };
+        track.onmute = () => { if (streamRef.current === stream && phaseRef.current === "listening") setMicWarning(true); };
+        track.onunmute = () => setMicWarning(false);
+      }
+      return true;
     } catch (e: any) {
-      set("micError");
       setFailInfo(e?.name ?? "");
+      return false;
+    }
+  }
+
+  /** The microphone was unplugged or turned off: stop this answer and let the user reconnect. */
+  function micLost() {
+    if (["ending", "failed", "interrupted", "ready", "micLost"].includes(phaseRef.current)) return;
+    clearInterval(tickRef.current);
+    clearInterval(vadRef.current.timer);
+    clearInterval(serverLiveRef.current.timer);
+    stopSpeaking();
+    const r = recogRef.current;
+    recogRef.current = null;
+    if (r) { r.onresult = null; r.onend = null; r.onerror = null; try { r.abort(); } catch {} }
+    try { if (recorderRef.current?.state === "recording") { recorderRef.current.ondataavailable = null; recorderRef.current.stop(); } } catch {}
+    setMicWarning(false);
+    setStatus(null);
+    set("micLost");
+  }
+
+  async function reconnectMic() {
+    set("starting");
+    if (!(await openMic())) { set("micLost"); setStatus({ kind: "bad", text: "Still no microphone. Check it's plugged in and allowed, then try again." }); return; }
+    const cur = qRef.current;
+    if (cur) await ask({ ...cur, spoken: `Let's try that again. ${cur.text}` }, { kind: "info", text: "Microphone is back. Please answer this question again." });
+  }
+
+  async function begin() {
+    set("starting");
+    setStatus(null);
+    if (!(await openMic())) {
+      set("micError");
       return;
     }
     const first: Q = { ord: 0, mainIndex: 0, followupIndex: 0, text: props.questions[0], spoken: `Hello, and thanks for coming in. Let's begin. ${props.questions[0]}` };
@@ -137,14 +178,14 @@ export default function InterviewClient(props: {
   }
 
   // ───────────────────────────── interviewer turn ─────────────────────────────
-  async function ask(next: Q) {
+  async function ask(next: Q, note?: { kind: "info" | "warn" | "bad"; text: string }) {
     qRef.current = next;
     setQ(next);
     committedRef.current = sessionFinalRef.current = interimRef.current = "";
     setFinalText(""); setInterim("");
     setElapsed(0);
     set("speaking");
-    setStatus(null);
+    setStatus(note ?? null);
     const r = await speak(next.spoken);
     if (phaseRef.current !== "speaking") return; // ended while speaking
     if (r === "failed") setStatus({ kind: "warn", text: "Your browser couldn't play the question aloud. Read it above and answer when ready." });
@@ -157,6 +198,8 @@ export default function InterviewClient(props: {
     if (!stream) return;
     firstWordRef.current = null;
     warnedRef.current = false;
+    silentSinceRef.current = null;
+    setMicWarning(false);
     chunksRef.current = [];
     qEndRef.current = performance.now();
 
@@ -190,6 +233,14 @@ export default function InterviewClient(props: {
       setLevel(Math.min(1, rms * 9));
       const now = performance.now();
       const v = vadRef.current;
+      // A live mic always picks up a little noise. Exact silence for 4 s means it's muted or disconnected.
+      if (rms === 0) {
+        silentSinceRef.current ??= now;
+        if (now - silentSinceRef.current > 4000) setMicWarning(true);
+      } else if (silentSinceRef.current != null) {
+        silentSinceRef.current = null;
+        setMicWarning(false);
+      }
       if (now - qEndRef.current < 400) { v.ambient.push(rms); return; }
       if (v.ambient.length && v.threshold === 0.02) {
         const avg = v.ambient.reduce((a, b) => a + b, 0) / v.ambient.length;
@@ -504,6 +555,24 @@ export default function InterviewClient(props: {
       </div>
     );
   }
+  if (phase === "micLost") {
+    return (
+      <div className="notice bad" style={{ maxWidth: 620 }} role="alert">
+        <h3>Your microphone stopped</h3>
+        <p className="small">It may have been unplugged, switched off, or taken by another app. Your earlier answers are saved.</p>
+        <ol className="small">
+          <li>Check the microphone or headset is plugged in and switched on.</li>
+          <li>Close other apps that might be using it (Zoom, Teams, Discord).</li>
+          <li>Click <strong>Reconnect</strong>. You&apos;ll answer the current question again.</li>
+        </ol>
+        {status && <p className="small" style={{ marginTop: "0.5rem" }}>{status.text}</p>}
+        <div className="row" style={{ marginTop: "0.6rem" }}>
+          <button className="btn primary sm" onClick={reconnectMic}>Reconnect</button>
+          <button className="btn sm" onClick={() => finish("ended_early")}>End interview and see report</button>
+        </div>
+      </div>
+    );
+  }
   if (phase === "micError") {
     const help = micHelp(checkSupport().browser);
     return (
@@ -649,6 +718,11 @@ export default function InterviewClient(props: {
                 {phase === "speaking" && <><span className="dot busy" /> Listen to the question…</>}
                 {phase === "ending" && <><span className="spinner" /> Wrapping up…</>}
               </div>
+              {micWarning && listeningNow && (
+                <div className="notice warn" role="alert">
+                  <strong>We can&apos;t hear anything.</strong> Your microphone seems muted or disconnected. Check its mute switch or your system sound settings.
+                </div>
+              )}
               {status && <div className={`notice ${status.kind}`} role="status">{status.text}</div>}
             </>
           )}

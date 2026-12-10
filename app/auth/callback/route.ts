@@ -1,10 +1,11 @@
+import { publicOrigin } from "@/lib/origin";
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseAuth } from "@/lib/supabase/server";
 import { loadProfile } from "@/lib/auth";
 import { safeNext } from "@/lib/safe-next";
 
 export async function GET(request: NextRequest) {
-  const origin = request.nextUrl.origin;
+  const origin = publicOrigin(request);
   const code = request.nextUrl.searchParams.get("code");
   const next = safeNext(request.nextUrl.searchParams.get("next"));
   if (!code) return NextResponse.redirect(`${origin}/signin?error=cancelled`);

@@ -1,3 +1,4 @@
+import { publicOrigin } from "@/lib/origin";
 import { NextResponse, type NextRequest } from "next/server";
 import { handle, requireApiProfile } from "@/lib/auth";
 import { db } from "@/lib/supabase/admin";
@@ -13,7 +14,7 @@ export const POST = handle(async (request: NextRequest) => {
   if (isForm) {
     const form = await request.formData();
     const next = safeNext(String(form.get("next") ?? ""));
-    return NextResponse.redirect(new URL(next, request.nextUrl.origin), { status: 303 });
+    return NextResponse.redirect(new URL(next, publicOrigin(request)), { status: 303 });
   }
   return NextResponse.json({ ok: true });
 });

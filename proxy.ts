@@ -1,3 +1,4 @@
+import { publicOrigin } from "@/lib/origin";
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
@@ -26,8 +27,7 @@ export async function proxy(request: NextRequest) {
     if (path.startsWith("/api/")) {
       return NextResponse.json({ error: "signed_out", message: "Please sign in." }, { status: 401 });
     }
-    const url = request.nextUrl.clone();
-    url.pathname = "/signin";
+    const url = new URL("/signin", publicOrigin(request));
     url.search = `?next=${encodeURIComponent(path + request.nextUrl.search)}`;
     return NextResponse.redirect(url);
   }

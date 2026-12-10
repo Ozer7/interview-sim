@@ -85,7 +85,7 @@ export default async function Landing() {
         <h2 style={{ marginBottom: "1rem" }}>Questions</h2>
         <details><summary>Do I need to install anything?</summary><p className="small muted" style={{ margin: "0.5rem 0 0" }}>No. It runs in Chrome, Edge or Safari. You just need a microphone and speakers or headphones.</p></details>
         <details><summary>How long does an interview take?</summary><p className="small muted" style={{ margin: "0.5rem 0 0" }}>Short (3 questions) takes about 10–15 minutes and Standard (5 questions) about 20–25, including follow-ups.</p></details>
-        <details><summary>What gets recorded?</summary><p className="small muted" style={{ margin: "0.5rem 0 0" }}>Your answers&apos; audio and transcripts, so you can review them. The course team and instructor can also see them to improve the product. <Link href="/help#privacy">Details</Link>.</p></details>
+        <details><summary>What gets recorded?</summary><p className="small muted" style={{ margin: "0.5rem 0 0" }}>Your answers&apos; audio and transcripts, so you can review them. The course team and instructor can also see them to improve the product. <Link href="/privacy">Details</Link>.</p></details>
         <details><summary>Will it tell me how I did during the interview?</summary><p className="small muted" style={{ margin: "0.5rem 0 0" }}>No, on purpose. Like a real interview, all feedback waits until the end.</p></details>
       </section>
 

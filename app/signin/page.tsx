@@ -32,7 +32,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
           Sign in with Google
         </a>
         <p className="small muted" style={{ marginTop: "1rem" }}>
-          On your first visit you&apos;ll be asked to read and accept a short recording notice. <Link href="/help#privacy">What we save</Link>
+          On your first visit you&apos;ll be asked to read and accept a short recording notice. <Link href="/privacy">What we save</Link>
         </p>
       </div>
     </main>

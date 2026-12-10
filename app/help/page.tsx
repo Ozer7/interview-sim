@@ -84,6 +84,7 @@ export default function Help() {
             <li>Deleting removes it from your History. The team keeps its copy.</li>
             <li>Audio goes only to the AI services that process it</li>
           </ul>
+          <p style={{ margin: "0.5rem 0 0" }}><Link href="/privacy">Full privacy details</Link></p>
         </Card>
 
         <Card title="If something goes wrong">

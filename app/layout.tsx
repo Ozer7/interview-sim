@@ -40,7 +40,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <div className="footer-inner">
               <span>Interview Simulator · practice tool for behavioral interviews. It does not replace a real interviewer.</span>
               <span>
-                <Link href="/help">How it works</Link> · <Link href="/help#privacy">Privacy</Link>
+                <Link href="/help">How it works</Link> · <Link href="/privacy">Privacy</Link>
               </span>
             </div>
           </footer>

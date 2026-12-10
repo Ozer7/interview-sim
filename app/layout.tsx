@@ -3,6 +3,7 @@ import Link from "next/link";
 import "./globals.css";
 import { getOptionalProfile, isStaff } from "@/lib/auth";
 import NavLinks from "@/components/NavLinks";
+import OfflineBanner from "@/components/OfflineBanner";
 
 export const metadata: Metadata = {
   title: { default: "Interview Simulator — practice behavioral interviews by voice", template: "%s · Interview Simulator" },
@@ -33,6 +34,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <NavLinks signedIn={!!profile} staff={!!profile && isStaff(profile)} email={profile?.email ?? null} name={profile?.name ?? null} noticePending={!!profile && !profile.notice_accepted_at} />
             </div>
           </header>
+          <OfflineBanner />
           {children}
           <footer className="footer">
             <div className="footer-inner">

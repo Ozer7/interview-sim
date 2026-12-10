@@ -394,3 +394,8 @@ kbd { font-family: var(--mono); font-size: 0.78rem; padding: 0.1rem 0.4rem; bord
   .iv-actions .btn.primary { grid-column: 1 / -1; min-height: 54px; font-size: 1.1rem; }
   .iv-actions .timer { margin-left: 0 !important; align-self: center; }
 }
+
+/* Offline / back-online strip */
+.net-banner{position:sticky;top:0;z-index:60;padding:.6rem 1rem;text-align:center;font-size:.92rem;font-weight:500}
+.net-banner.off{background:#fdecea;color:#8a1c12;border-bottom:1px solid #f2c4bf}
+.net-banner.on{background:#e6f4ea;color:#1e6b34;border-bottom:1px solid #bfe0c8}

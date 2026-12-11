@@ -203,9 +203,9 @@ export default function SetupClient({
               <strong>Behavioral</strong>
               <span>Past experiences: teamwork, conflict, mistakes…</span>
             </button>
-            <button type="button" className="seg" disabled aria-pressed="false" title="Not available in v1">
+            <button type="button" className="seg" disabled aria-pressed="false" title="Coming soon">
               <strong>Technical</strong>
-              <span>Coming later</span>
+              <span>Coming soon</span>
             </button>
           </div>
         </div>
@@ -253,8 +253,7 @@ export default function SetupClient({
         )}
         {support?.ok && support.mobile && (
           <div className="notice warn small">
-            Interviews are designed for a laptop or desktop. On a phone it may work in Chrome or Safari, but it isn&apos;t
-            officially supported. History and reports work fine on a phone.
+            Works best on a laptop. On a phone, use Chrome or Safari and keep the screen on during the interview.
           </div>
         )}
 

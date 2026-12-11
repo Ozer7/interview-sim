@@ -10,7 +10,7 @@ export default function Privacy() {
       <div className="page-head">
         <div className="eyebrow">Privacy</div>
         <h1>What we save and who sees it</h1>
-        <p>Interview Simulator is a class project for MCON 368 at Touro. This page explains what happens to your data.</p>
+        <p>This page explains what Interview Simulator saves when you practice, who can see it, and where it goes.</p>
       </div>
 
       <div className="stack">
@@ -28,7 +28,7 @@ export default function Privacy() {
           <h2 className="h3">Who can see it</h2>
           <ul style={list}>
             <li><strong>You</strong>, in your History.</li>
-            <li><strong>The course team and the instructor</strong>, to evaluate and improve the product.</li>
+            <li><strong>The team and the instructor</strong>, to evaluate and improve the product.</li>
             <li>No one else. Recordings are stored privately and each one opens only for a signed-in person allowed to see it.</li>
           </ul>
         </section>
@@ -39,7 +39,7 @@ export default function Privacy() {
             <li><strong>Google Gemini</strong> writes the questions, transcribes your answers and writes the report.</li>
             <li><strong>Your browser&apos;s speech recognition</strong> may show the live transcript while you talk. In Chrome this goes through Google.</li>
             <li><strong>Supabase</strong> stores the data, and <strong>Render</strong> runs the website.</li>
-            <li>Nothing is sold, shared for ads, or used for anything outside this project.</li>
+            <li>Nothing is sold, shared for ads, or used for anything else.</li>
           </ul>
         </section>
 
@@ -47,7 +47,7 @@ export default function Privacy() {
           <h2 className="h3">Deleting</h2>
           <ul style={list}>
             <li>You can delete any interview from your History or its report.</li>
-            <li>Deleting removes it from your History. The course team keeps its copy, as the recording notice says.</li>
+            <li>Deleting removes it from your History. The team keeps its copy, as the recording notice says.</li>
           </ul>
         </section>
 
@@ -61,7 +61,7 @@ export default function Privacy() {
       </div>
 
       <p className="small muted" style={{ marginTop: "1.5rem" }}>
-        Questions? Email the course team at <a href="mailto:ozer@student.touro.edu">ozer@student.touro.edu</a>. See also <Link href="/help">How it works</Link>.
+        See also <Link href="/help">How it works</Link>.
       </p>
     </main>
   );

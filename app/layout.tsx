@@ -28,7 +28,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <header className="topbar">
             <div className="topbar-inner">
               <Link href="/" className="brand" aria-label="Interview Simulator home">
-                <span className="brand-mark" aria-hidden>IS</span>
+                <span className="brand-mark" aria-hidden>
+                  <svg viewBox="0 0 64 64" width="18" height="18"><g fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round"><rect x="24" y="10" width="16" height="28" rx="8" fill="currentColor" stroke="none" /><path d="M16 31a16 16 0 0 0 32 0" /><path d="M32 47v8" /></g></svg>
+                </span>
                 <span>Interview Simulator</span>
               </Link>
               <NavLinks signedIn={!!profile} staff={!!profile && isStaff(profile)} email={profile?.email ?? null} name={profile?.name ?? null} noticePending={!!profile && !profile.notice_accepted_at} />
@@ -38,7 +40,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           {children}
           <footer className="footer">
             <div className="footer-inner">
-              <span>Interview Simulator · practice tool for behavioral interviews. It does not replace a real interviewer.</span>
+              <span>© 2026 Interview Simulator · Practice for behavioral interviews. It does not replace a real interviewer.</span>
               <span>
                 <Link href="/help">How it works</Link> · <Link href="/privacy">Privacy</Link>
               </span>

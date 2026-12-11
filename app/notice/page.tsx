@@ -16,7 +16,7 @@ export default async function NoticePage({ searchParams }: { searchParams: Promi
         <p className="muted">Hi{profile.name ? ` ${profile.name.split(" ")[0]}` : ""}. Please read this before you continue.</p>
         <ul style={{ paddingLeft: "1.2rem", lineHeight: 1.7 }}>
           <li><strong>Your voice and transcript are recorded and saved</strong> for every interview you do here.</li>
-          <li><strong>The course team and the instructor can read and listen to them</strong> to evaluate and improve the product.</li>
+          <li><strong>The team and the instructor can read and hear them</strong> to evaluate and improve the product.</li>
           <li><strong>Deleting an interview removes it from your History, but the team keeps its copy.</strong></li>
           <li>Recordings and transcripts are sent only to the AI services that process them (Google Gemini and your browser&apos;s speech recognition). They are not shared or used for anything else.</li>
         </ul>

@@ -36,7 +36,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
         <div className="stat"><div className="k">Report rating</div><div className="v">{s.avgRating == null ? "None yet" : `${s.avgRating.toFixed(1)} of 5`}</div><div className="tiny muted">{s.ratings} rating{s.ratings === 1 ? "" : "s"}</div></div>
       </div>
       <div className="grid-4" style={{ marginBottom: "1.5rem" }}>
-        <div className="stat"><div className="k">Average AI cost</div><div className="v">${s.avgCost.toFixed(3)}</div><div className="tiny muted">Per interview, at Gemini 3.5 Flash-Lite paid prices. We use the free tier, so the real cost is $0.</div></div>
+        <div className="stat"><div className="k">Average AI cost</div><div className="v">${s.avgCost.toFixed(3)}</div><div className="tiny muted">Estimated at Gemini 3.5 Flash-Lite paid rates (actual: $0, free tier)</div></div>
         <div className="stat"><div className="k">Total AI cost</div><div className="v">${s.totalCost.toFixed(3)}</div></div>
       </div>
 

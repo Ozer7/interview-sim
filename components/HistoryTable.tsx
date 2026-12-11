@@ -67,7 +67,7 @@ export default function HistoryTable({ rows }: { rows: Row[] }) {
             <h2 id="hdel">Delete this interview?</h2>
             <p className="muted">
               {new Date(confirm.started_at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" })}
-              {confirm.target_role ? ` · ${confirm.target_role}` : ""}. It will disappear from your History. The course team and instructor keep their copy.
+              {confirm.target_role ? ` · ${confirm.target_role}` : ""}. It will disappear from your History. The team and the instructor keep their copy.
             </p>
             {error && <div className="notice bad small" style={{ marginBottom: "0.75rem" }}>{error}</div>}
             <div className="row" style={{ justifyContent: "flex-end" }}>

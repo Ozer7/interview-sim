@@ -126,7 +126,7 @@ The spec's author field reads "Someone," which reads like a template placeholder
 
 | Item | Ambiguity | My choice |
 |---|---|---|
-| Landing page (A1) | "Nothing beyond the landing page works signed out," but the six screens don't include a landing page | Added a public landing page and a "How it works" guide; everything else redirects to sign-in |
+| Landing page (A1) | "Nothing beyond the landing page works signed out," but the six screens don't include a landing page | Added a public landing page plus three read-only info pages: "How it works", an example report with made-up answers, and Privacy. None of them uses the AI or shows anyone's data; everything else redirects to sign-in |
 | Report when 0 answers | I7 promises a report for an early end, but there's nothing to report with 0 answers | Shows "No answers were recorded" instead of an empty or fake report ("never show a step that didn't happen") |
 | Typed fallback (I2) | Voice-only, and "ask the user to repeat" if nothing is transcribed. A user whose speech isn't recognized is stuck forever, and it's an accessibility problem | Kept voice-only as specified. The repeat prompt also tells the user to check their microphone, and the help page has troubleshooting steps |
 | Follow-up counting in "Question 2 of 3" | Mock-up doesn't say how follow-ups display | Shows "Question 2 of 3 · follow-up 1" |

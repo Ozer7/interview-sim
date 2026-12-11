@@ -77,7 +77,7 @@ export default async function Landing() {
           <div className="feature"><div className="ico">#</div><h3>Measures your delivery</h3><p className="muted small">Filler words, answer length, rambling and how long you take to start, each with a clear threshold.</p></div>
           <div className="feature"><div className="ico">✎</div><h3>Fits your target role</h3><p className="muted small">Type &ldquo;Software intern&rdquo; or &ldquo;Marketing associate&rdquo; and the questions match.</p></div>
           <div className="feature"><div className="ico">▶</div><h3>Replay yourself</h3><p className="muted small">Every interview is saved with your audio, transcript and report, so you can listen back and track progress.</p></div>
-          <div className="feature"><div className="ico">✓</div><h3>Private by default</h3><p className="muted small">Only you and the course team can open your interviews. No link works for anyone else.</p></div>
+          <div className="feature"><div className="ico">✓</div><h3>Private by default</h3><p className="muted small">Only you, the team and the instructor can open your interviews. No link works for anyone else.</p></div>
         </div>
       </section>
 
@@ -85,7 +85,7 @@ export default async function Landing() {
         <h2 style={{ marginBottom: "1rem" }}>Questions</h2>
         <details><summary>Do I need to install anything?</summary><p className="small muted" style={{ margin: "0.5rem 0 0" }}>No. It runs in Chrome, Edge or Safari. You just need a microphone and speakers or headphones.</p></details>
         <details><summary>How long does an interview take?</summary><p className="small muted" style={{ margin: "0.5rem 0 0" }}>Short (3 questions) takes about 10–15 minutes and Standard (5 questions) about 20–25, including follow-ups.</p></details>
-        <details><summary>What gets recorded?</summary><p className="small muted" style={{ margin: "0.5rem 0 0" }}>Your answers&apos; audio and transcripts, so you can review them. The course team and instructor can also see them to improve the product. <Link href="/privacy">Details</Link>.</p></details>
+        <details><summary>What gets recorded?</summary><p className="small muted" style={{ margin: "0.5rem 0 0" }}>Your answers&apos; audio and transcripts, so you can review them. The team and the instructor can also see them to improve the product. <Link href="/privacy">Details</Link>.</p></details>
         <details><summary>Will it tell me how I did during the interview?</summary><p className="small muted" style={{ margin: "0.5rem 0 0" }}>No, on purpose. Like a real interview, all feedback waits until the end.</p></details>
       </section>
 

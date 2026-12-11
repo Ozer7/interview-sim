@@ -430,7 +430,7 @@ export default function InterviewDetail(props: {
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="del-title">
           <div className="modal">
             <h2 id="del-title">Delete this interview?</h2>
-            <p className="muted">It will disappear from your History. As the recording notice says, the course team and instructor keep their copy.</p>
+            <p className="muted">It will disappear from your History. As the recording notice says, the team and the instructor keep their copy.</p>
             <div className="row" style={{ justifyContent: "flex-end" }}>
               <button className="btn" onClick={() => setConfirmDelete(false)} disabled={deleting}>Cancel</button>
               <button className="btn danger" onClick={doDelete} disabled={deleting}>{deleting ? "Deleting…" : "Delete"}</button>

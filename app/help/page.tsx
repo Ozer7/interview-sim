@@ -80,7 +80,7 @@ export default function Help() {
         <Card title="What we save" id="privacy">
           <ul style={list}>
             <li>Your answers&apos; audio, transcripts and reports, so you can review them in History</li>
-            <li>Only you, the course team and the instructor can open them</li>
+            <li>Only you, the team and the instructor can open them</li>
             <li>Deleting removes it from your History. The team keeps its copy.</li>
             <li>Audio goes only to the AI services that process it</li>
           </ul>
@@ -97,7 +97,7 @@ export default function Help() {
       </div>
 
       <p className="tiny muted" style={{ marginTop: "2rem" }}>
-        For testers: every feature is also available as JSON under <code>/api</code> (signed in).
+        For developers: every feature is also available as a JSON API under <code>/api</code> (signed in).
         Start with <code>GET /api/me</code>, <code>GET /api/interviews</code> and <code>GET /api/interviews/:id</code>.
       </p>
     </main>

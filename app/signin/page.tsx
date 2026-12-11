@@ -20,7 +20,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
     <main className="main narrow">
       <div className="card" style={{ maxWidth: 460, margin: "2rem auto", textAlign: "center" }}>
         <h1>Sign in to Interview Simulator</h1>
-        <p className="muted">Use any Google account. No invitation needed.</p>
+        <p className="muted">Sign in with your Google account to start practicing.</p>
         {sp.error && ERRORS[sp.error] && <div className="notice bad" style={{ textAlign: "left", margin: "1rem 0" }}>{ERRORS[sp.error]}</div>}
         <a className="btn big google-btn" style={{ width: "100%", marginTop: "0.75rem" }} href={`/auth/signin?next=${encodeURIComponent(next)}`}>
           <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden>

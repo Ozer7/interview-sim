@@ -7,3 +7,7 @@ out
 .vercel
 *.tsbuildinfo
 next-env.d.ts
+
+# Offline analyzer re-runs (scripts/rerun-reports.ts)
+rerun-results-*.json
+*export*.json

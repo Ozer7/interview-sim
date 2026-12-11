@@ -115,9 +115,13 @@ All routes need a signed-in session cookie. They return JSON with `{error, messa
 ## Re-running the analyzer offline (spec D2)
 
 `Team view → Export interviews` downloads JSON with every interview's questions, verbatim transcripts,
-timings, report, prompt versions and AI call logs (no audio). Feed `turns[].answer_transcript` plus
-the timings into a new report prompt, and compare with `report`. Each prompt has a version string in
-`lib/prompts.ts`, stored with every AI call.
+timings, report, prompt versions and AI call logs (no audio). That file is all the analyzer needs.
+
+1. Edit `reportPrompt` in `lib/prompts.ts` and bump `REPORT_VERSION`.
+2. Run `npm run rerun-reports -- interview-simulator-export-<date>.json` (options: `--limit 5`, `--id <interview id>`, `--model <name>`). It needs `GEMINI_API_KEY` in `.env.local`.
+3. For each interview it prints the old and new summary, rambling flags and top 3 fixes side by side, and saves both full reports to `rerun-results-<time>.json`.
+
+The four measures are recomputed with the same code the site uses (`lib/measures.ts`), so only the AI's part changes.
 
 ## Acceptance checks → where they're handled
 

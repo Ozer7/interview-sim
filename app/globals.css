@@ -423,3 +423,13 @@ p a, li a, .tiny a, .small a, .muted a, blockquote a { text-decoration: underlin
 .btn, a.btn { text-decoration: none !important; }
 h2.h3 { font-size: 1.05rem; }
 .iv-h1 { display: inline; font-size: 1rem; font-weight: 700; margin: 0; letter-spacing: 0; }
+
+/* Medium windows: keep the full menu on one line (the name is still on the Sign out tooltip) */
+@media (min-width: 641px) and (max-width: 960px) {
+  .nav { flex-wrap: nowrap; gap: 0.1rem; }
+  .nav a, .nav button.linklike { padding: 0.4rem 0.55rem !important; white-space: nowrap; }
+  .nav-name { display: none; }
+}
+@media (min-width: 641px) and (max-width: 720px) {
+  .nav a, .nav button.linklike { padding: 0.4rem 0.4rem !important; font-size: 0.88rem !important; }
+}

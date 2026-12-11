@@ -43,7 +43,7 @@ export default function NavLinks({ signedIn, staff, email, name, noticePending =
       <Link href="/history" className={cls("/history")}>History</Link>
       {staff && <Link href="/team" className={cls("/team")}>Team view</Link>}
       <Link href="/help" className={cls("/help")}>Help</Link>
-      <span className="small" style={{ padding: "0 0.4rem", fontWeight: 600 }} title={email ?? undefined}>{shortName(name, email)}</span>
+      <span className="small nav-name" style={{ padding: "0 0.4rem", fontWeight: 600 }} title={email ?? undefined}>{shortName(name, email)}</span>
       <form action="/auth/signout" method="post" style={{ display: "inline" }}>
         <button className="linklike" type="submit" title={email ?? undefined} style={{ padding: "0.4rem 0.7rem", color: "var(--muted)", fontSize: "0.95rem" }}>
           Sign out
